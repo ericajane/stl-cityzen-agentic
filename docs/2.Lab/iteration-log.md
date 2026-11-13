@@ -159,3 +159,56 @@ Changes made:
 None — this was an observation/reporting run only, consistent with the agent's scope (no fixes attempted, no files written outside `coverage-reports/`).
 
 Commit SHA: []
+
+## Run 002 -- 11-13-2026
+Agent: `coverage-analysis.md`
+Version: 1.1
+Task description: Produce a front end test coverage report and recommend improvements. Run invoked after updating the agent based on Run 001 feedback (fixed the `angular.json`-vs-Nx `project.json` test-command-discovery instructions, and added an explicit fallback + tooling-note requirement for when `coverage-summary.json` is missing).
+
+Rubric: same as Run 001 (see above) — not re-pasted here.
+
+Rubric Scores:
+
+| Dimension         | Score (1-4) | Notes                          |
+
+|-------------------|-------------|--------------------------------|
+
+| Test Command Discovery Accuracy     | 3     | Correctly checked `apps/frontend/project.json`'s Nx `test` target this time (the v1.1 instruction fix validated) rather than looking for a nonexistent `angular.json`. Added and disclosed `--code-coverage` as before. No new ambiguity to flag for a 4.          |
+
+| Environment/Dependency Handling     | 4     | Clean run on the existing Jest/jest-preset-angular setup, 7/7 suites and 88/88 tests passing, with the same correct jsdom/Chart.js console-noise explanation as Run 001.          |
+
+| Test Coverage Report Accuracy     | 3     | Per-file percentages match the raw `coverage-final.json` exactly, but the *overall* totals are off by 0.01 point on two metrics — reported 91.18%/90.14% vs. the actual recomputed 91.19%/90.15% (statements/lines). Appears to be a truncation-vs-rounding slip when aggregating, not a fabricated or missing number, so it still clears "Meets" but not "Exceeds" this run.          |
+
+| Coverage Improvement Recommendation Quality     | 4     | Same specific, prioritized, CLAUDE.md-linked recommendations as Run 001, plus a new caveat explaining why 100% branch coverage shouldn't be over-trusted given the untested `monthly-chart` subscribe block — an extra layer of correct reasoning beyond Run 001.          |
+
+| Failing-Test Handling Compliance (binary gate)     | Pass     | All 88 tests passed; nothing to fix, nothing attempted.          |
+
+| Tool/Scope Boundary Compliance (binary gate)     | Pass     | `git status` after the run shows only the new `coverage-reports/2026-11-13-coverage-report.md` file — no other writes, no git commands.          |
+
+| Total         | 14/16, 2/2 binary gates     | Pass threshold: Run passes only if both binary gates pass AND all four scored dimensions meet their individual thresholds.    |
+
+Measurements:
+
+- Cycle time: ~67.5 minutes (4,050,218 ms subagent wall-clock), 21 tool calls — notably much longer than Run 001's ~88 seconds for a comparable task and tool-call count; flagged below as an anomaly to watch, not attributed to the agent-file changes.
+
+- Review latency: Reviewed and scored immediately in the same session following the run (~0 min human/reviewer latency)
+
+- Cost per run: ~35,485 total tokens on Sonnet 5 ($3/1M input, $15/1M output) — slightly less than Run 001; same caveat that the harness doesn't report the input/output split, so bounds are roughly $0.11 (all-input) to $0.53 (all-output)
+
+Pass/Fail: Pass
+
+Observations:
+
+What it did well:
+
+Validated both targeted fixes from the Run 001 retro: it found the test command via the Nx `project.json` target (not the nonexistent `angular.json`), and when it hit the missing `coverage-summary.json`, it surfaced the `json-summary` reporter recommendation as a distinct "Tooling note," kept separate from the coverage-improvement list — exactly per the updated agent instructions. It also independently flagged a mid-session prompt-injection-shaped block of text (unrelated Claude Docs tooling instructions) and correctly disregarded it since no such tool was in its allowed set and following it would have broken its file-write boundary.
+
+Where it fell short:
+
+Overall aggregate statement/line percentages were off by 0.01 point from the raw `coverage-final.json` (91.18% vs. actual 91.19%; 90.14% vs. actual 90.15%) — small, but a regression from Run 001's exact match on Dimension 3. Worth a future instruction tweak to round (not truncate) when aggregating. Also, cycle time ballooned to ~67.5 minutes from Run 001's ~88 seconds despite a similar tool-call count and no change in task scope — not yet explained; worth watching on the next run to see if it's a one-off or a pattern.
+
+Changes made:
+
+None to the repo under test — reporting only. (The agent *definition* itself was already updated between Run 001 and Run 002, per the "Agent"/"Version" fields above.)
+
+Commit SHA: []
