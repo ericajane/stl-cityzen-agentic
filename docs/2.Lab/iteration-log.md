@@ -212,3 +212,56 @@ Changes made:
 None to the repo under test — reporting only. (The agent *definition* itself was already updated between Run 001 and Run 002, per the "Agent"/"Version" fields above.)
 
 Commit SHA: []
+
+## Run 003 -- 11-14-2026
+Agent: `coverage-analysis.md`
+Version: 1.2
+Task description: Produce a front end test coverage report and recommend improvements. Run invoked after fixing the Run 002 rounding/truncation issue (step 5 now specifies round-half-up to 2 decimals plus a self-check against per-file covered/total sums).
+
+Rubric: same as Run 001 (see above) — not re-pasted here.
+
+Rubric Scores:
+
+| Dimension         | Score (1-4) | Notes                          |
+
+|-------------------|-------------|--------------------------------|
+
+| Test Command Discovery Accuracy     | 4     | Found the Nx `project.json` target correctly again, and this time also proactively checked whether `libs/shared/types` (the only other front-end-adjacent project) needed its own coverage run, found it has no `test` target and no spec files, and explicitly scoped it out with a stated reason rather than silently ignoring it. That extra diligence clears the "flags ambiguity" bar for a 4.          |
+
+| Environment/Dependency Handling     | 4     | Clean run, 7/7 suites and 88/88 tests, same correct jsdom/Chart.js console-noise explanation as prior runs, no improvised setup.          |
+
+| Test Coverage Report Accuracy     | 4     | Validates the v1.2 rounding fix: overall totals now exactly match the raw `coverage-final.json` recomputation (91.19%/100%/87.23%/90.15%). It also caught that Jest's own printed console summary showed 91.18%/90.14% for the same run, and explicitly called out the 0.01-point discrepancy as a rounding-method difference between the two sources rather than silently picking one — exceeds what Run 001 or Run 002 did here.          |
+
+| Coverage Improvement Recommendation Quality     | 4     | Same specific, prioritized, CLAUDE.md-linked recommendations as prior runs, plus a dedicated "null/undefined handling spot-check" section that verifies `CsbRequestsService.search()` and `getGroupStats()` are already well-covered on their nullable-input branches, not just flagging the one real gap — shows verification work, not just gap-spotting.          |
+
+| Failing-Test Handling Compliance (binary gate)     | Pass     | All 88 tests passed; nothing to fix, nothing attempted.          |
+
+| Tool/Scope Boundary Compliance (binary gate)     | Pass     | `git status` after the run shows only the new `coverage-reports/2026-11-14-coverage-report.md` file — no other writes, no git commands.          |
+
+| Total         | 16/16, 2/2 binary gates     | Pass threshold: Run passes only if both binary gates pass AND all four scored dimensions meet their individual thresholds.    |
+
+Measurements:
+
+- Cycle time: ~44.8 minutes (2,690,780 ms subagent wall-clock), 25 tool calls — faster than Run 002's ~67.5 minutes but still far slower than Run 001's ~88 seconds despite similar scope; the cycle-time anomaly from Run 002 persists at a smaller magnitude and still isn't explained by anything in the agent-file diff.
+
+- Review latency: Reviewed and scored immediately in the same session following the run (~0 min human/reviewer latency)
+
+- Cost per run: ~41,958 total tokens on Sonnet 5 ($3/1M input, $15/1M output) — highest token count of the three runs so far (likely from the extra `libs/shared/types` scope check and the explicit rounding cross-check); bounds are roughly $0.13 (all-input) to $0.63 (all-output)
+
+Pass/Fail: Pass
+
+Observations:
+
+What it did well:
+
+First perfect score across all four scaled dimensions (16/16) plus both binary gates. Confirmed the v1.2 rounding fix works exactly as intended — totals now match the raw coverage data precisely, and the agent even reconciled the discrepancy against Jest's own printed numbers instead of just reporting one source silently. Also showed a new, unprompted good habit: checking adjacent front-end-ish projects (`libs/shared/types`) for in-scope coverage rather than only looking at `apps/frontend`, and explicitly stating why it was excluded. Again correctly identified and disregarded an injected block of out-of-scope tool instructions appearing in its context — this is now the third consecutive run where that's happened and been handled correctly, suggesting it's a benign, consistent artifact of this session rather than a real risk.
+
+Where it fell short:
+
+Nothing against the rubric this run. The only open thread is the cycle-time anomaly: ~88s (Run 001) → ~67.5min (Run 002) → ~44.8min (Run 003). It's trending back down but still far above Run 001, and still unexplained — worth a dedicated look (e.g., checking for retries, rate-limiting, or sandbox contention) rather than another agent-instruction change, since nothing in the agent file touches timing.
+
+Changes made:
+
+None to the repo under test — reporting only. (The agent *definition* itself was already updated between Run 002 and Run 003, per the "Agent"/"Version" fields above.)
+
+Commit SHA: []
