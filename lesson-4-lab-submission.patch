@@ -76,7 +76,7 @@ index e62aeeb..f30e313 100644
  ## Boundaries
  
 diff --git a/docs/2.Lab/iteration-log.md b/docs/2.Lab/iteration-log.md
-index 7d9b307..eb24c78 100644
+index 7d9b307..5a2b47a 100644
 --- a/docs/2.Lab/iteration-log.md
 +++ b/docs/2.Lab/iteration-log.md
 @@ -118,44 +118,150 @@ Rubric Scores:
@@ -136,8 +136,9 @@ index 7d9b307..eb24c78 100644
  
 -[]
 +None — this was an observation/reporting run only, consistent with the agent's scope (no fixes attempted, no files written outside `coverage-reports/`).
-+
-+Commit SHA: []
+ 
+-Commit SHA: []
++Commit SHA: 3e380f9 (Setting up for Run 001 of Lab 2)
 +
 +## Run 002 -- 11-13-2026
 +Agent: `coverage-analysis.md`
@@ -190,7 +191,7 @@ index 7d9b307..eb24c78 100644
 +
 +None to the repo under test — reporting only. (The agent *definition* itself was already updated between Run 001 and Run 002, per the "Agent"/"Version" fields above.)
 +
-+Commit SHA: []
++Commit SHA: f47fbd7 (Update frontend-coverage-reviewer agent based on Run 001 feedback)
 +
 +## Run 003 -- 11-14-2026
 +Agent: `coverage-analysis.md`
@@ -242,5 +243,5 @@ index 7d9b307..eb24c78 100644
 +Changes made:
 +
 +None to the repo under test — reporting only. (The agent *definition* itself was already updated between Run 002 and Run 003, per the "Agent"/"Version" fields above.)
- 
- Commit SHA: []
++
++Commit SHA: b8add87 (Fix rounding/truncation slip in coverage-reviewer fallback math)
