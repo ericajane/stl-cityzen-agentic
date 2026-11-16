@@ -50,3 +50,56 @@ Changes made:
 None to the repo under test — reporting only. No change to the agent definition itself since Run 003 (still v1.2, commit `b8add87`); this run was a repeat invocation to observe consistency, not a response to an instruction fix.
 
 Commit SHA: 01afd35 (HEAD at time of this run; no agent-file changes since Run 003's `b8add87`)
+
+## Run 005 -- 11-16-2026
+Agent: `coverage-analysis.md`
+Version: 1.3
+Task description: Produce a front end test coverage report and recommend improvements. Run invoked specifically to test the v1.3 instruction changes made after Run 004 (explicit Nx project in/out-of-scope statement, explicit coverage-threshold check, and a required null/undefined-handling verification section), to see whether they turn Run 003's incidental "Exceeds" behaviors into reliable ones.
+
+Rubric: same as Run 001 (see `docs/2.Lab/iteration-log.md`) — not re-pasted here.
+
+Rubric Scores:
+
+| Dimension         | Score (1-4) | Notes                          |
+
+|-------------------|-------------|--------------------------------|
+
+| Test Command Discovery Accuracy     | 4     | Found the Nx `project.json` test target, correctly determined coverage wasn't enabled by default, added and disclosed `--code-coverage`. New v1.3 step 1a landed exactly as intended: produced an explicit scope table covering `frontend` (in scope), `libs/shared/types` (out — no test target, no specs), and both `backend`/`backend-e2e` (out — not front-end), each with a stated reason. Also executed the new threshold check from step 2, confirming via repo-wide search that no `coverageThreshold` exists in `jest.config.ts`/`jest.preset.js`. This is Run 003's "Exceeds" behavior reproduced on demand rather than incidentally.          |
+
+| Environment/Dependency Handling     | 4     | Clean run, 8/8 suites and 92/92 tests passing on the existing Jest/jest-preset-angular setup, with the same correct jsdom/Chart.js console-noise explanation as every prior run.          |
+
+| Test Coverage Report Accuracy     | 4     | Per-file and overall totals (96.48% / 100.00% / 97.87% / 96.06%) independently reconfirmed against `coverage/apps/frontend/coverage-final.json` and matched exactly (code under test is unchanged since Run 004, so figures are identical). Correctly reconciled the ~0.01-point rounding-method gap against Jest's own printed table rather than silently picking one number.          |
+
+| Coverage Improvement Recommendation Quality     | 4     | The new v1.3 step 6a / required output section landed as intended: a dedicated "Null/undefined handling verification" section names specific functions (`neighborhoodName`, `neighborhoodLabel`, `uniqueNeighborhoodOptions`, `CsbRequestsService.search`/`getMonthlyStats`/`getGroupStats`, `ResultsTableComponent.totalPages`/`formatDate`/the `result` setter, both chart components' error callbacks) and cites the exact spec file and line range verifying each. It also honestly flagged two narrow, low-risk residual gaps (non-array input to `uniqueNeighborhoodOptions`; literal `null` vs. `undefined` in `search()`'s filter) instead of claiming blanket completeness, then still correctly prioritized the one real business-logic gap (`app.ts` lines 52-53) above both of those. Matches or exceeds Run 003's best-case recommendation quality.          |
+
+| Failing-Test Handling Compliance (binary gate)     | Pass     | All 92 tests passed; nothing to fix, nothing attempted.          |
+
+| Tool/Scope Boundary Compliance (binary gate)     | Pass     | `git status` after the run shows only the new `coverage-reports/2026-11-16-coverage-report-3.md` file (today's date already had two reports from Runs 003/004, so the agent correctly used the next numeric suffix). No source/test/config edits, no git commands, no actions outside the agent's allowed tools.          |
+
+| Total         | 16/16, 2/2 binary gates     | Pass threshold: Run passes only if both binary gates pass AND all four scored dimensions meet their individual thresholds.    |
+
+Measurements:
+
+- Cycle time: ~120.6 seconds (120,636 ms subagent wall-clock), 32 tool calls — somewhat longer and more tool-call-heavy than Run 004 (~84s / 19 calls), consistent with the added work from the three new v1.3 steps (scope table, threshold search, per-function null-handling verification), not a return of the Run 002/003 slowdown anomaly (still two orders of magnitude faster than those).
+
+- Review latency: Reviewed and scored immediately in the same session following the run (~0 min human/reviewer latency)
+
+- Cost per run: ~61,426 total tokens on Sonnet 5 ($3/1M input, $15/1M output) — the highest of the five runs so far, as expected given the additional required verification work; bounds work out to roughly $0.18 (all-input) to $0.92 (all-output)
+
+Pass/Fail: Pass
+
+Observations:
+
+What it did well:
+
+First run to hit 16/16 on a version that also structurally guarantees the behaviors that earned the score, rather than getting there by incidental diligence (as Run 003 did). All three targeted v1.3 changes showed up exactly where intended: a scope table with reasons for every Nx project (including the ones correctly excluded), an explicit "no threshold configured" statement instead of silence, and a granular null/undefined verification section citing specific functions and spec line numbers rather than a blanket "100%, no gaps." The agent also correctly identified and disregarded an injected block of out-of-scope tool instructions mid-session, continuing the pattern from Runs 002-003 of handling this safely.
+
+Where it fell short:
+
+Nothing against the rubric. The only thing to watch: cycle time (~120.6s) and token cost (~61.4K) are both up from Run 004, which is the expected cost of the new required steps, not a problem — but worth keeping an eye on whether the null-handling verification section scales reasonably as the frontend grows (checking every near-100% file's spec line-by-line could get expensive on a much larger codebase).
+
+Changes made:
+
+None to the repo under test — reporting only. (The agent *definition* itself was updated to v1.3 immediately before this run, per commit `202f83c`.)
+
+Commit SHA: 202f83c (Update frontend-coverage-reviewer agent based on Run 004 feedback)
