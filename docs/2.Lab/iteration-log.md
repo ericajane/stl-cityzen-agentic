@@ -158,7 +158,7 @@ Changes made:
 
 None — this was an observation/reporting run only, consistent with the agent's scope (no fixes attempted, no files written outside `coverage-reports/`).
 
-Commit SHA: []
+Commit SHA: 3e380f9 (Setting up for Run 001 of Lab 2)
 
 ## Run 002 -- 11-13-2026
 Agent: `coverage-analysis.md`
@@ -211,7 +211,7 @@ Changes made:
 
 None to the repo under test — reporting only. (The agent *definition* itself was already updated between Run 001 and Run 002, per the "Agent"/"Version" fields above.)
 
-Commit SHA: []
+Commit SHA: f47fbd7 (Update frontend-coverage-reviewer agent based on Run 001 feedback)
 
 ## Run 003 -- 11-14-2026
 Agent: `coverage-analysis.md`
@@ -264,4 +264,4 @@ Changes made:
 
 None to the repo under test — reporting only. (The agent *definition* itself was already updated between Run 002 and Run 003, per the "Agent"/"Version" fields above.)
 
-Commit SHA: []
+Commit SHA: b8add87 (Fix rounding/truncation slip in coverage-reviewer fallback math)
