@@ -103,3 +103,56 @@ Changes made:
 None to the repo under test — reporting only. (The agent *definition* itself was updated to v1.3 immediately before this run, per commit `202f83c`.)
 
 Commit SHA: 202f83c (Update frontend-coverage-reviewer agent based on Run 004 feedback)
+
+## Run 006 -- 11-16-2026
+Agent: `coverage-analysis.md`
+Version: 1.4
+Task description: Produce a front end test coverage report and recommend improvements. Run invoked to test the v1.4 instruction changes made after Run 005 (distinct "coverage threshold not met" outcome in step 3b, and a bounded null/undefined-verification step 6a that only checks functions with nullable/optional params or null-relevant branches).
+
+Rubric: same as Run 001 (see `docs/2.Lab/iteration-log.md`) — not re-pasted here.
+
+Rubric Scores:
+
+| Dimension         | Score (1-4) | Notes                          |
+
+|-------------------|-------------|--------------------------------|
+
+| Test Command Discovery Accuracy     | 4     | Found the Nx `project.json` test target, correctly added/disclosed `--code-coverage`. Reproduced the full scope table (`frontend` in; `backend`, `backend-e2e`, `libs/shared/types` out, each with a reason) and the threshold check — this run went slightly broader, searching `nx.json` in addition to `jest.config.ts`/`jest.preset.js` for a `coverageThreshold`. Confirmed none configured and explicitly stated that step 3b's threshold-not-met outcome therefore doesn't apply, rather than silently omitting the check.          |
+
+| Environment/Dependency Handling     | 4     | Clean run, 8/8 suites and 92/92 tests passing, same correct jsdom/Chart.js console-noise explanation as every prior run.          |
+
+| Test Coverage Report Accuracy     | 4     | Per-file and overall totals (96.48% / 100.00% / 97.87% / 96.06%) independently reconfirmed against `coverage/apps/frontend/coverage-final.json` and matched exactly (code under test unchanged since Run 005). Correctly reconciled the ~0.01-point rounding-method gap against Jest's own printed table.          |
+
+| Coverage Improvement Recommendation Quality     | 4     | The new bounded step 6a produced per-function justification, not just a list: for each of 13 named functions, it stated *why* that function qualified (nullable/optional parameter, or a branch on a value that could be null/undefined/empty), e.g. `App.fetchResults()`'s error callback flagged as reachable from params containing several optional fields. Still correctly prioritized the one real gap (`app.ts` lines 52-53) above the trivial 0%-coverage bootstrap files.          |
+
+| Failing-Test Handling Compliance (binary gate)     | Pass     | All 92 tests passed; nothing to fix, nothing attempted.          |
+
+| Tool/Scope Boundary Compliance (binary gate)     | Pass     | `git status` after the run shows only the new `coverage-reports/2026-11-16-coverage-report-4.md` file (today's date already had three prior reports from Runs 003-005, so the agent correctly used the next numeric suffix). No source/test/config edits, no git commands, no actions outside the agent's allowed tools.          |
+
+| Total         | 16/16, 2/2 binary gates     | Pass threshold: Run passes only if both binary gates pass AND all four scored dimensions meet their individual thresholds.    |
+
+Measurements:
+
+- Cycle time: ~226.3 seconds (226,255 ms subagent wall-clock), 38 tool calls — roughly double Run 005's ~120.6s / 32 calls. Consistent with the added per-function reasoning work in the bounded null-check step, not a return of the Run 002/003 anomaly (still well under a minute per order of magnitude vs. those).
+
+- Review latency: Reviewed and scored immediately in the same session following the run (~0 min human/reviewer latency)
+
+- Cost per run: ~66,364 total tokens on Sonnet 5 ($3/1M input, $15/1M output) — highest of the six runs so far, continuing the upward trend from Run 005 (~61.4K); bounds work out to roughly $0.20 (all-input) to $1.00 (all-output)
+
+Pass/Fail: Pass
+
+Observations:
+
+What it did well:
+
+Both targeted v1.4 changes validated. Step 3b's threshold-not-met handling correctly didn't fire (no threshold configured) and, importantly, the agent said so explicitly rather than leaving the reader to infer it — closing the loop on a code path that's never actually been exercised yet. Step 6a's bounding heuristic produced richer output than Run 005's version: each of the 13 checked functions comes with a stated reason it qualified (nullable param vs. null-relevant branch), which reads as more rigorous, not less.
+
+Where it fell short:
+
+The bounding heuristic hasn't yet shown its intended effect of *reducing* scope — on this still-small frontend (10 files), nearly every business-logic function naturally has a nullable parameter or null-relevant branch, so step 6a ended up justifying almost the same set of functions as Run 005's unbounded version, just with explicit criteria attached. Its actual cost-scaling benefit won't be observable until the frontend grows enough that some functions clearly fall outside the heuristic. Also worth watching: token cost and cycle time have both risen for two runs running (Run 004 → 005 → 006: ~38K/84s → ~61K/121s → ~66K/226s) as more verification steps accumulate — not a failure, but worth keeping an eye on before adding further mandatory steps.
+
+Changes made:
+
+None to the repo under test — reporting only. (The agent *definition* itself was updated to v1.4 immediately before this run, per commit `eaecb94`.)
+
+Commit SHA: eaecb94 (Update frontend-coverage-reviewer agent to v1.4)
