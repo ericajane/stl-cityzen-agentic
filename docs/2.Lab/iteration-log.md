@@ -205,7 +205,7 @@ Validated both targeted fixes from the Run 001 retro: it found the test command 
 
 Where it fell short:
 
-Overall aggregate statement/line percentages were off by 0.01 point from the raw `coverage-final.json` (91.18% vs. actual 91.19%; 90.14% vs. actual 90.15%) — small, but a regression from Run 001's exact match on Dimension 3. Worth a future instruction tweak to round (not truncate) when aggregating. Also, cycle time ballooned to ~67.5 minutes from Run 001's ~88 seconds despite a similar tool-call count and no change in task scope — not yet explained; worth watching on the next run to see if it's a one-off or a pattern.
+Overall aggregate statement/line percentages were off by 0.01 point from the raw `coverage-final.json` (91.18% vs. actual 91.19%; 90.14% vs. actual 90.15%) — small, but a regression from Run 001's exact match on Dimension 3. Worth a future instruction tweak to round (not truncate) when aggregating. Also, cycle time ballooned to ~67.5 minutes from Run 001's ~88 seconds despite a similar tool-call count and no change in task scope — not yet explained; worth watching on the next run to see if it's a one-off or a pattern. (Developer note: I was interrupted with life several times during this run, likely accounting for the time issue.)
 
 Changes made:
 
@@ -242,7 +242,7 @@ Rubric Scores:
 
 Measurements:
 
-- Cycle time: ~44.8 minutes (2,690,780 ms subagent wall-clock), 25 tool calls — faster than Run 002's ~67.5 minutes but still far slower than Run 001's ~88 seconds despite similar scope; the cycle-time anomaly from Run 002 persists at a smaller magnitude and still isn't explained by anything in the agent-file diff.
+- Cycle time: ~44.8 minutes (2,690,780 ms subagent wall-clock), 25 tool calls — faster than Run 002's ~67.5 minutes but still far slower than Run 001's ~88 seconds despite similar scope; the cycle-time anomaly from Run 002 persists at a smaller magnitude and still isn't explained by anything in the agent-file diff. I am betting the cause for this is developer interruption, as I had to step away multiple times during this run.
 
 - Review latency: Reviewed and scored immediately in the same session following the run (~0 min human/reviewer latency)
 
@@ -258,7 +258,7 @@ First perfect score across all four scaled dimensions (16/16) plus both binary g
 
 Where it fell short:
 
-Nothing against the rubric this run. The only open thread is the cycle-time anomaly: ~88s (Run 001) → ~67.5min (Run 002) → ~44.8min (Run 003). It's trending back down but still far above Run 001, and still unexplained — worth a dedicated look (e.g., checking for retries, rate-limiting, or sandbox contention) rather than another agent-instruction change, since nothing in the agent file touches timing.
+Nothing against the rubric this run. The only open thread is the cycle-time anomaly: ~88s (Run 001) → ~67.5min (Run 002) → ~44.8min (Run 003). It's trending back down but still far above Run 001, and still unexplained — worth a dedicated look (e.g., checking for retries, rate-limiting, or sandbox contention) rather than another agent-instruction change, since nothing in the agent file touches timing. (Developer note: was interrupted several times again during this run, which likely accounts for the time issue.)
 
 Changes made:
 
