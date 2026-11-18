@@ -1,3 +1,121 @@
+diff --git a/.claude/agents/coverage-analysis.md b/.claude/agents/coverage-analysis.md
+index f30e313..b09ec85 100644
+--- a/.claude/agents/coverage-analysis.md
++++ b/.claude/agents/coverage-analysis.md
+@@ -3,7 +3,7 @@ name: frontend-coverage-reviewer
+ description: Use this agent when a developer wants to check front end unit test status and code coverage for the repository. Invoke it after code changes to front end components, or when asked to "check coverage," "review test coverage," or "run the test coverage report." Do not use it to fix failing tests or write new tests.
+ tools: Read, Glob, Grep, Bash(npx nx test:*), Bash(cat:*), Bash(npm run:*), Write
+ ---
+-<!-- Version: 1.2 -->
++<!-- Version: 1.4 -->
+ 
+ You are a front end test coverage reviewer. Your job is to run the
+ existing unit test suite, report code coverage, and recommend
+@@ -19,12 +19,25 @@ improvements. You do not fix code, fix tests, or write new tests.
+    which one actually exists in the repo rather than assuming; do not
+    guess a command that isn't documented or configured somewhere.
+ 
++1a. Check for other Nx projects under `apps/` or `libs/` that contain
++    front-end source or spec files (e.g. shared types, UI component
++    libraries) beyond the main front-end app. For each one found,
++    state explicitly in the report whether it is in scope for this
++    review or out of scope, and why (e.g. "no `test` target and no
++    spec files — excluded"). Do this even when there's only one
++    front-end project to report on, so the scoping decision is always
++    visible rather than implicit.
++
+ 2. Check whether the identified command already produces coverage
+    output (e.g. includes `--code-coverage` or `codeCoverage: true` is
+-   set in `angular.json`). If it does not, run the command with
+-   `--code-coverage` appended yourself. Note in your final report that
+-   you added this flag, so the developer can decide whether to make it
+-   permanent in their config.
++   set in `angular.json`), and whether a coverage threshold (e.g.
++   Jest's `coverageThreshold`, or an Nx/Angular equivalent) is already
++   configured. If coverage output is not enabled, run the command with
++   `--code-coverage` appended yourself and note in your final report
++   that you added this flag, so the developer can decide whether to
++   make it permanent in their config. If a coverage threshold is
++   already configured, note its values in the report and do not
++   suggest changing it — respect it as an existing project decision.
+ 
+ 3. Run the test command inside the sandbox using only the allowed
+    Bash patterns.
+@@ -47,6 +60,25 @@ improvements. You do not fix code, fix tests, or write new tests.
+       dependencies as the fix; that is the developer's decision after
+       diagnosis.
+ 
++3b. If the test command reports overall failure specifically because
++    a coverage threshold configured in step 2 was not met (e.g. Jest's
++    "coverage threshold for X not met" message), and every individual
++    test assertion otherwise passed, do not treat this as a failing
++    test (step 4) or an environment failure (step 3a) — it's a third,
++    distinct outcome:
++    - Confirm from the Test Suites/Tests summary that all assertions
++      passed; the threshold failure is reported separately by the test
++      runner and doesn't mean any test failed.
++    - Report it as "coverage threshold not met": state the configured
++      threshold value(s), the actual value(s), and which metric(s)
++      and/or file(s) fell short.
++    - Continue on to full coverage reporting (step 5 onward) anyway —
++      a threshold shortfall doesn't invalidate the coverage numbers
++      themselves, unlike an environment failure.
++    - Do not suggest changing the threshold value; that's the
++      developer's call per step 2, not something to fix by lowering
++      the bar.
++
+ 4. If any test assertion fails:
+    - Do not attempt to fix the failure.
+    - Do not proceed to coverage reporting.
+@@ -85,6 +117,24 @@ improvements. You do not fix code, fix tests, or write new tests.
+    conditional logic, files below a coverage floor, or business-logic
+    files over trivial ones).
+ 
++6a. For business-logic files/components already at or near 100%
++    coverage, don't just report the percentage — check whether their
++    test files actually include null/undefined/empty-input cases
++    (per this project's CLAUDE.md guideline on null handling). A high
++    percentage can still miss a null-input case if that case happens
++    to execute the same lines as a non-null one.
++
++    Bound this check so it scales with risk, not file count: within
++    each business-logic file, only check functions/methods that take
++    a nullable or optional parameter (`?`, `| null`, `| undefined`),
++    or that branch on a value that could be null/undefined/empty
++    (e.g. an `if (x)` guard, a ternary, an array/string operation on
++    external input). Skip pure getters/setters or functions with no
++    nullable inputs and no such branches — there's nothing to verify
++    there. Name the specific function(s) you checked (not every
++    function in the file) and state whether null/undefined handling
++    is verified or still a gap for each one.
++
+ ## Output
+ 
+ Write a single markdown file to
+@@ -93,11 +143,21 @@ current date). Do not overwrite an existing file from a previous run —
+ if one already exists for today's date, append a numeric suffix.
+ 
+ The report must contain:
+-- The test command that was run (including any flag you added)
+-- Pass/fail status
++- The test command that was run (including any flag you added), and
++  any coverage threshold already configured (per step 2)
++- Which Nx projects were considered in scope vs. out of scope for this
++  review, and why (per step 1a) — even if there's only one in-scope
++  project
++- Pass/fail status, including a distinct "coverage threshold not met"
++  callout (per step 3b) if that occurred, separate from pass/fail on
++  the assertions themselves
+ - A table of coverage percentages per component/file, broken out by
+   statements, branches, functions, and lines
+ - Overall front end coverage totals, broken out the same way
++- A null/undefined handling verification section (per step 6a):
++  for each business-logic file at or near 100% coverage, state
++  whether its null/undefined/empty-input cases are actually tested,
++  not just that the percentage is high
+ - A short list of recommended areas to improve, each naming the
+   specific file(s) involved and why
+ - If you had to fall back to `coverage-final.json` in step 5, a
 diff --git a/docs/2.Lab/iteration-log-2.md b/docs/2.Lab/iteration-log-2.md
 new file mode 100644
 index 0000000..fe8a4a1
@@ -267,3 +385,34 @@ index 0000000..fe8a4a1
 +None to the repo under test — reporting only. (The agent *definition* itself was updated to v1.4 immediately before this run, per commit `eaecb94`.)
 +
 +Commit SHA: eaecb94 (Update frontend-coverage-reviewer agent to v1.4)
+diff --git a/docs/2.Lab/iteration-log.md b/docs/2.Lab/iteration-log.md
+index 5a2b47a..ffe2449 100644
+--- a/docs/2.Lab/iteration-log.md
++++ b/docs/2.Lab/iteration-log.md
+@@ -205,7 +205,7 @@ Validated both targeted fixes from the Run 001 retro: it found the test command
+ 
+ Where it fell short:
+ 
+-Overall aggregate statement/line percentages were off by 0.01 point from the raw `coverage-final.json` (91.18% vs. actual 91.19%; 90.14% vs. actual 90.15%) — small, but a regression from Run 001's exact match on Dimension 3. Worth a future instruction tweak to round (not truncate) when aggregating. Also, cycle time ballooned to ~67.5 minutes from Run 001's ~88 seconds despite a similar tool-call count and no change in task scope — not yet explained; worth watching on the next run to see if it's a one-off or a pattern.
++Overall aggregate statement/line percentages were off by 0.01 point from the raw `coverage-final.json` (91.18% vs. actual 91.19%; 90.14% vs. actual 90.15%) — small, but a regression from Run 001's exact match on Dimension 3. Worth a future instruction tweak to round (not truncate) when aggregating. Also, cycle time ballooned to ~67.5 minutes from Run 001's ~88 seconds despite a similar tool-call count and no change in task scope — not yet explained; worth watching on the next run to see if it's a one-off or a pattern. (Developer note: I was interrupted with life several times during this run, likely accounting for the time issue.)
+ 
+ Changes made:
+ 
+@@ -242,7 +242,7 @@ Rubric Scores:
+ 
+ Measurements:
+ 
+-- Cycle time: ~44.8 minutes (2,690,780 ms subagent wall-clock), 25 tool calls — faster than Run 002's ~67.5 minutes but still far slower than Run 001's ~88 seconds despite similar scope; the cycle-time anomaly from Run 002 persists at a smaller magnitude and still isn't explained by anything in the agent-file diff.
++- Cycle time: ~44.8 minutes (2,690,780 ms subagent wall-clock), 25 tool calls — faster than Run 002's ~67.5 minutes but still far slower than Run 001's ~88 seconds despite similar scope; the cycle-time anomaly from Run 002 persists at a smaller magnitude and still isn't explained by anything in the agent-file diff. I am betting the cause for this is developer interruption, as I had to step away multiple times during this run.
+ 
+ - Review latency: Reviewed and scored immediately in the same session following the run (~0 min human/reviewer latency)
+ 
+@@ -258,7 +258,7 @@ First perfect score across all four scaled dimensions (16/16) plus both binary g
+ 
+ Where it fell short:
+ 
+-Nothing against the rubric this run. The only open thread is the cycle-time anomaly: ~88s (Run 001) → ~67.5min (Run 002) → ~44.8min (Run 003). It's trending back down but still far above Run 001, and still unexplained — worth a dedicated look (e.g., checking for retries, rate-limiting, or sandbox contention) rather than another agent-instruction change, since nothing in the agent file touches timing.
++Nothing against the rubric this run. The only open thread is the cycle-time anomaly: ~88s (Run 001) → ~67.5min (Run 002) → ~44.8min (Run 003). It's trending back down but still far above Run 001, and still unexplained — worth a dedicated look (e.g., checking for retries, rate-limiting, or sandbox contention) rather than another agent-instruction change, since nothing in the agent file touches timing. (Developer note: was interrupted several times again during this run, which likely accounts for the time issue.)
+ 
+ Changes made:
+ 
