@@ -493,10 +493,13 @@ describe('CsbRequestsService', () => {
   });
 
   describe('getMapPoints', () => {
+    // Default insertRow date is 2025-03-01, so pin "now" to March 2025 for unfiltered calls.
+    const march2025 = new Date('2025-03-15T12:00:00.000Z');
+
     it('converts valid srx/sry to a sane St. Louis-area lat/lng', () => {
       insertRow(db, { request_id: 'r1', srx: -10046885, sry: 4666741 });
 
-      const [point] = service.getMapPoints({});
+      const [point] = service.getMapPoints({}, march2025);
       expect(point.requestId).toBe('r1');
       // St. Louis is roughly lat 38.6, lng -90.2
       expect(point.lat).toBeGreaterThan(38);
@@ -508,7 +511,7 @@ describe('CsbRequestsService', () => {
     it('repairs a sign-flipped srx before converting', () => {
       insertRow(db, { request_id: 'r1', srx: 10046885, sry: 4666741 });
 
-      const [point] = service.getMapPoints({});
+      const [point] = service.getMapPoints({}, march2025);
       expect(point.lng).toBeGreaterThan(-91);
       expect(point.lng).toBeLessThan(-90);
     });
@@ -516,20 +519,20 @@ describe('CsbRequestsService', () => {
     it('excludes rows with true 0/0 coordinates', () => {
       insertRow(db, { request_id: 'r1', srx: 0, sry: 0 });
 
-      expect(service.getMapPoints({})).toEqual([]);
+      expect(service.getMapPoints({}, march2025)).toEqual([]);
     });
 
     it('excludes rows with null srx/sry', () => {
       insertRow(db, { request_id: 'r1', srx: null, sry: null });
 
-      expect(service.getMapPoints({})).toEqual([]);
+      expect(service.getMapPoints({}, march2025)).toEqual([]);
     });
 
     it('filters by neighborhood', () => {
       insertRow(db, { request_id: 'r1', neighborhood: '27', srx: -10046885, sry: 4666741 });
       insertRow(db, { request_id: 'r2', neighborhood: '15', srx: -10040000, sry: 4670000 });
 
-      const result = service.getMapPoints({ neighborhood: '27' });
+      const result = service.getMapPoints({ neighborhood: '27' }, march2025);
       expect(result).toHaveLength(1);
       expect(result[0].requestId).toBe('r1');
     });
@@ -546,12 +549,74 @@ describe('CsbRequestsService', () => {
         date_time_init: '2025-03-01T10:00:00.000Z',
       });
 
-      const [point] = service.getMapPoints({});
+      const [point] = service.getMapPoints({}, march2025);
       expect(point.ward).toBe('6');
       expect(point.problemName).toBe('Pothole');
       expect(point.address).toBe('100 Main St');
       expect(point.status).toBe('OPEN');
       expect(point.dateTimeInit).toBe('2025-03-01T10:00:00.000Z');
+    });
+
+    describe('month scoping (decision-008)', () => {
+      const stLouisCoords = { srx: -10046885, sry: 4666741 };
+
+      it('defaults to the current UTC year and month when neither is given', () => {
+        insertRow(db, { request_id: 'current', ...stLouisCoords, date_time_init: '2026-11-10T00:00:00.000Z' });
+        insertRow(db, { request_id: 'lastMonth', ...stLouisCoords, date_time_init: '2026-10-10T00:00:00.000Z' });
+        insertRow(db, { request_id: 'lastYear', ...stLouisCoords, date_time_init: '2025-11-10T00:00:00.000Z' });
+
+        const result = service.getMapPoints({}, new Date('2026-11-30T12:00:00.000Z'));
+        expect(result.map((p) => p.requestId)).toEqual(['current']);
+      });
+
+      it('defaults the month to the current UTC month when only year is given', () => {
+        insertRow(db, { request_id: 'nov2025', ...stLouisCoords, date_time_init: '2025-11-10T00:00:00.000Z' });
+        insertRow(db, { request_id: 'mar2025', ...stLouisCoords, date_time_init: '2025-03-10T00:00:00.000Z' });
+
+        const result = service.getMapPoints({ year: 2025 }, new Date('2026-11-30T12:00:00.000Z'));
+        expect(result.map((p) => p.requestId)).toEqual(['nov2025']);
+      });
+
+      it('defaults the year to the current UTC year when only month is given', () => {
+        insertRow(db, { request_id: 'mar2026', ...stLouisCoords, date_time_init: '2026-03-10T00:00:00.000Z' });
+        insertRow(db, { request_id: 'mar2025', ...stLouisCoords, date_time_init: '2025-03-10T00:00:00.000Z' });
+
+        const result = service.getMapPoints({ month: 3 }, new Date('2026-11-30T12:00:00.000Z'));
+        expect(result.map((p) => p.requestId)).toEqual(['mar2026']);
+      });
+
+      it('uses explicit year and month over the current date', () => {
+        insertRow(db, { request_id: 'jun2025', ...stLouisCoords, date_time_init: '2025-06-10T00:00:00.000Z' });
+        insertRow(db, { request_id: 'nov2026', ...stLouisCoords, date_time_init: '2026-11-10T00:00:00.000Z' });
+
+        const result = service.getMapPoints({ year: 2025, month: 6 }, new Date('2026-11-30T12:00:00.000Z'));
+        expect(result.map((p) => p.requestId)).toEqual(['jun2025']);
+      });
+
+      it('uses UTC, not server-local time, at a month boundary', () => {
+        insertRow(db, { request_id: 'dec2026', ...stLouisCoords, date_time_init: '2026-12-01T03:00:00.000Z' });
+        insertRow(db, { request_id: 'nov2026', ...stLouisCoords, date_time_init: '2026-11-30T23:00:00.000Z' });
+
+        // 2026-12-01T01:00Z is still Nov 30 in US time zones, but December in UTC.
+        const result = service.getMapPoints({}, new Date('2026-12-01T01:00:00.000Z'));
+        expect(result.map((p) => p.requestId)).toEqual(['dec2026']);
+      });
+
+      it('excludes rows with a null date_time_init', () => {
+        insertRow(db, { request_id: 'noDate', ...stLouisCoords, date_time_init: null });
+
+        expect(service.getMapPoints({}, march2025)).toEqual([]);
+      });
+
+      it('defaults to the real current date when now is not passed', () => {
+        const now = new Date();
+        const thisMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, 12)).toISOString();
+        insertRow(db, { request_id: 'thisMonth', ...stLouisCoords, date_time_init: thisMonth });
+        insertRow(db, { request_id: 'old', ...stLouisCoords, date_time_init: '2020-01-01T00:00:00.000Z' });
+
+        const result = service.getMapPoints({});
+        expect(result.map((p) => p.requestId)).toEqual(['thisMonth']);
+      });
     });
   });
 });

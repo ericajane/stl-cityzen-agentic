@@ -54,3 +54,15 @@ Implementation: `apps/backend/src/csb-requests/csb-requests.service.ts` (repairM
 
 Status of all 7 turn-1 open questions: map library (resolved, decision-003), rendering strategy (resolved, decision-003), tile source/licensing (resolved, decision-004), conversion location (resolved, decision-005), bad-coordinate handling (resolved, decision-006), endpoint shape (resolved — GET /api/csb-requests/map-points, proposed and confirmed this turn), test location for existing colocated specs (resolved, decision-007). All 7 are now resolved.
 Remaining for map view: frontend rendering (Leaflet map component, tile layer wiring, consuming GET /map-points).
+
+## Map view — 2026-11-30, MAP-1
+Decision: `GET /api/csb-requests/map-points` is always scoped to one month. Missing (or 0) `year`/`month` default independently to the current UTC year/month. Response shape unchanged.
+Reason: An unfiltered call returned all 152,472 mappable rows in one payload. The largest single month is ~13k points, well within canvas `circleMarker` limits. Developer chose option (a) over a hard row limit (b) or server-side clustering (c).
+Status: confirmed — recorded in `.memory/project/decisions/decision-008.md`
+
+Implementation: `getMapPoints()` in `apps/backend/src/csb-requests/csb-requests.service.ts` takes an injectable `now: Date` (defaults to `new Date()`) and always applies year/month conditions. The existing map tests now pin `now` to March 2025, and 7 new tests cover defaulting, explicit overrides, the UTC month boundary, and null `date_time_init`. Backend jest now runs normally; the jest-preset issue noted above is resolved.
+Note for MAP-6: the local DB was last synced 2026-10-20, so the default (current-month) view is empty locally until a sync runs.
+
+## Map view — 2026-11-30, MAP-2
+Implementation: Added `getMapPoints` tests to `apps/backend/src/csb-requests/csb-requests.controller.spec.ts`. Direct-call tests cover filter passthrough, `year=0`/`month=0` → `undefined`, and returning the service result. The query-parsing pipes only run over HTTP, so four more tests boot the controller on a random port and call it with Node's built-in `fetch` (no new supertest dependency). They cover omitted year/month (200), numeric parsing, and 400 for non-numeric `year` or `month`.
+Remaining for map view: MAP-3 through MAP-8 (frontend). The developer will run MAP-3 to MAP-7 as a subagent-workflow assignment once the subagents are defined.

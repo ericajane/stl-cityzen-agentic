@@ -1,4 +1,5 @@
 import { Test } from '@nestjs/testing';
+import type { INestApplication } from '@nestjs/common';
 import { CsbRequestsController } from './csb-requests.controller';
 import { CsbRequestsService } from './csb-requests.service';
 import { CsbSyncService } from '../csb-api/csb-sync.service';
@@ -7,6 +8,7 @@ const mockSearch = jest.fn();
 const mockGetMonthlyStats = jest.fn();
 const mockGetFilterOptions = jest.fn();
 const mockGetGroupStats = jest.fn();
+const mockGetMapPoints = jest.fn();
 const mockSync = jest.fn();
 
 describe('CsbRequestsController', () => {
@@ -18,7 +20,7 @@ describe('CsbRequestsController', () => {
     const module = await Test.createTestingModule({
       controllers: [CsbRequestsController],
       providers: [
-        { provide: CsbRequestsService, useValue: { search: mockSearch, getMonthlyStats: mockGetMonthlyStats, getFilterOptions: mockGetFilterOptions, getGroupStats: mockGetGroupStats } },
+        { provide: CsbRequestsService, useValue: { search: mockSearch, getMonthlyStats: mockGetMonthlyStats, getFilterOptions: mockGetFilterOptions, getGroupStats: mockGetGroupStats, getMapPoints: mockGetMapPoints } },
         { provide: CsbSyncService, useValue: { sync: mockSync } },
       ],
     }).compile();
@@ -128,6 +130,101 @@ describe('CsbRequestsController', () => {
       mockGetGroupStats.mockReturnValue([]);
       controller.getGroupStats(undefined, 0, 0);
       expect(mockGetGroupStats).toHaveBeenCalledWith(undefined, undefined, undefined);
+    });
+  });
+
+  describe('getMapPoints', () => {
+    it('passes all string filters through to the service', () => {
+      mockGetMapPoints.mockReturnValue([]);
+
+      controller.getMapPoints('27', '6', 'OPEN', 'Streets', 'POT', 2025, 6);
+
+      expect(mockGetMapPoints).toHaveBeenCalledWith({
+        neighborhood: '27',
+        ward: '6',
+        status: 'OPEN',
+        group: 'Streets',
+        problemCode: 'POT',
+        year: 2025,
+        month: 6,
+      });
+    });
+
+    it('converts year=0 and month=0 to undefined so the service applies its current-month default', () => {
+      mockGetMapPoints.mockReturnValue([]);
+
+      controller.getMapPoints(undefined, undefined, undefined, undefined, undefined, 0, 0);
+
+      expect(mockGetMapPoints).toHaveBeenCalledWith({
+        neighborhood: undefined,
+        ward: undefined,
+        status: undefined,
+        group: undefined,
+        problemCode: undefined,
+        year: undefined,
+        month: undefined,
+      });
+    });
+
+    it('returns the service result directly', () => {
+      const points = [{ requestId: 'r1', lat: 38.6, lng: -90.2 }];
+      mockGetMapPoints.mockReturnValue(points);
+
+      expect(controller.getMapPoints(undefined, undefined, undefined, undefined, undefined, 0, 0)).toBe(points);
+    });
+
+    // The ParseIntPipe/DefaultValuePipe behavior only runs over real HTTP, so these
+    // tests boot the controller on a random port and call it with Node's fetch.
+    describe('over HTTP (query parsing)', () => {
+      let app: INestApplication;
+      let baseUrl: string;
+
+      beforeEach(async () => {
+        const module = await Test.createTestingModule({
+          controllers: [CsbRequestsController],
+          providers: [
+            { provide: CsbRequestsService, useValue: { getMapPoints: mockGetMapPoints } },
+            { provide: CsbSyncService, useValue: { sync: mockSync } },
+          ],
+        }).compile();
+
+        app = module.createNestApplication({ logger: false });
+        await app.listen(0);
+        baseUrl = `${await app.getUrl()}/csb-requests/map-points`.replace('[::1]', 'localhost');
+        mockGetMapPoints.mockReturnValue([]);
+      });
+
+      afterEach(async () => {
+        await app.close();
+      });
+
+      it('returns 200 and leaves year/month undefined when they are omitted', async () => {
+        const response = await fetch(baseUrl);
+
+        expect(response.status).toBe(200);
+        expect(mockGetMapPoints).toHaveBeenCalledWith(expect.objectContaining({ year: undefined, month: undefined }));
+      });
+
+      it('parses numeric year and month query strings to numbers', async () => {
+        const response = await fetch(`${baseUrl}?year=2025&month=6&ward=6`);
+
+        expect(response.status).toBe(200);
+        expect(mockGetMapPoints).toHaveBeenCalledWith(expect.objectContaining({ year: 2025, month: 6, ward: '6' }));
+      });
+
+      it('returns 400 for a non-numeric year', async () => {
+        const response = await fetch(`${baseUrl}?year=abc`);
+
+        expect(response.status).toBe(400);
+        expect(mockGetMapPoints).not.toHaveBeenCalled();
+      });
+
+      it('returns 400 for a non-numeric month', async () => {
+        const response = await fetch(`${baseUrl}?month=june`);
+
+        expect(response.status).toBe(400);
+        expect(mockGetMapPoints).not.toHaveBeenCalled();
+      });
     });
   });
 
