@@ -34,7 +34,12 @@ export class CsbSyncService {
     );
   }
 
-  async sync(): Promise<SyncResult> {
+  /**
+   * Fetches records from the API and upserts them. By default it starts 1 day
+   * before the newest record in the DB; pass `fromOverride` to re-sync from an
+   * earlier date (e.g. to backfill a gap). Upserts make re-syncing safe.
+   */
+  async sync(fromOverride?: Date): Promise<SyncResult> {
     if (this.syncing) {
       throw new Error('A sync is already in progress');
     }
@@ -42,13 +47,21 @@ export class CsbSyncService {
     const start = Date.now();
 
     try {
-      const from = this.getLatestDate();
+      const from = fromOverride ?? this.getLatestDate();
       const to = new Date();
 
-      this.logger.log(`Syncing from ${from.toISOString()} → ${to.toISOString()}`);
+      this.logger.log(
+        `Syncing from ${from.toISOString()} → ${to.toISOString()}` +
+          (fromOverride ? ' (explicit from date)' : ''),
+      );
 
       const records = await this.apiService.fetchSince(from, to);
       const upserted = this.upsertRecords(records);
+
+      this.logger.log(
+        `Sync complete at ${new Date().toISOString()} — fetched ${records.length}, ` +
+          `upserted ${upserted} records into csb_requests`,
+      );
 
       return {
         fetched: records.length,
@@ -87,18 +100,21 @@ export class CsbSyncService {
   private upsertRecords(records: Open311Request[]): number {
     if (records.length === 0) return 0;
 
+    // ON CONFLICT ... DO UPDATE (not INSERT OR REPLACE): REPLACE deletes the
+    // existing row first, which wiped CSV-only columns the API never supplies
+    // (ward, group_name, caller_type, ...). COALESCE keeps an existing value
+    // when the API sends null for a field.
+    const apiColumns = [
+      'status', 'description', 'plain_english_name', 'problem_code',
+      'public_resolution', 'date_time_init', 'date_time_closed',
+      'prj_complete_date', 'prob_address', 'prob_zip', 'submit_to',
+      'srx', 'sry', 'neighborhood',
+    ];
     const stmt = this.db.prepare(`
-      INSERT OR REPLACE INTO csb_requests (
-        request_id, status, description, plain_english_name,
-        problem_code, public_resolution, date_time_init,
-        date_time_closed, prj_complete_date, prob_address,
-        prob_zip, submit_to, srx, sry, neighborhood
-      ) VALUES (
-        @request_id, @status, @description, @plain_english_name,
-        @problem_code, @public_resolution, @date_time_init,
-        @date_time_closed, @prj_complete_date, @prob_address,
-        @prob_zip, @submit_to, @srx, @sry, @neighborhood
-      )
+      INSERT INTO csb_requests (request_id, ${apiColumns.join(', ')})
+      VALUES (@request_id, ${apiColumns.map((col) => `@${col}`).join(', ')})
+      ON CONFLICT(request_id) DO UPDATE SET
+        ${apiColumns.map((col) => `${col} = COALESCE(excluded.${col}, csb_requests.${col})`).join(',\n        ')}
     `);
 
     const upsertBatch = this.db.transaction((rows: ReturnType<typeof this.enrichRecord>[]) => {

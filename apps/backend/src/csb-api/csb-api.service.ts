@@ -29,6 +29,10 @@ export interface Open311Request {
 }
 
 const WINDOW_DAYS = 89; // stay under the 90-day API limit
+/** The API silently truncates any response to this many records. */
+export const API_RECORD_CAP = 1000;
+/** Stop splitting a capped window once it's this short, to avoid unbounded recursion. */
+const MIN_SPLIT_MS = 60 * 60 * 1000; // 1 hour
 
 @Injectable()
 export class CsbApiService {
@@ -45,8 +49,11 @@ export class CsbApiService {
   }
 
   /**
-   * Fetch all service requests between two dates, paginating in 89-day
-   * windows to stay within the API's 90-day / 1,000-record limit.
+   * Fetch all service requests between two dates. The range is walked in
+   * 89-day windows (the API's 90-day limit), and any window that comes back
+   * at the API's 1,000-record cap is split in half and re-fetched until each
+   * piece is under the cap. Records are de-duplicated by SERVICE_REQUEST_ID,
+   * since adjacent windows share their boundary instant.
    */
   async fetchSince(from: Date, to: Date = new Date()): Promise<Open311Request[]> {
     const all: Open311Request[] = [];
@@ -57,19 +64,41 @@ export class CsbApiService {
       windowEnd.setDate(windowEnd.getDate() + WINDOW_DAYS);
       if (windowEnd > to) windowEnd.setTime(to.getTime());
 
-      const batch = await this.fetchWindow(windowStart, windowEnd);
+      const batch = await this.fetchRangeUnderCap(windowStart, windowEnd);
       all.push(...batch);
 
       this.logger.log(
         `Fetched ${batch.length} records for ${fmtDate(windowStart)} → ${fmtDate(windowEnd)}`,
       );
 
-      // Advance to the day after this window
+      // Next window starts exactly where this one ended, so no time is skipped.
       windowStart = new Date(windowEnd);
-      windowStart.setDate(windowStart.getDate() + 1);
     }
 
-    return all;
+    return dedupeById(all);
+  }
+
+  /**
+   * Fetches [start, end]. If the response hits API_RECORD_CAP it was truncated,
+   * so the range is split in half and each half fetched recursively.
+   */
+  private async fetchRangeUnderCap(start: Date, end: Date): Promise<Open311Request[]> {
+    const batch = await this.fetchWindow(start, end);
+    if (batch.length < API_RECORD_CAP) return batch;
+
+    const spanMs = end.getTime() - start.getTime();
+    if (spanMs <= MIN_SPLIT_MS) {
+      this.logger.warn(
+        `Window ${start.toISOString()} → ${end.toISOString()} still returned ${batch.length} ` +
+          `records (the API cap) at the minimum split size; some records in it may be missing`,
+      );
+      return batch;
+    }
+
+    const midpoint = new Date(start.getTime() + Math.floor(spanMs / 2));
+    const firstHalf = await this.fetchRangeUnderCap(start, midpoint);
+    const secondHalf = await this.fetchRangeUnderCap(midpoint, end);
+    return [...firstHalf, ...secondHalf];
   }
 
   private async fetchWindow(start: Date, end: Date): Promise<Open311Request[]> {
@@ -91,6 +120,18 @@ export class CsbApiService {
       return [];
     }
   }
+}
+
+/** Keeps the first occurrence of each SERVICE_REQUEST_ID; records without an ID pass through. */
+function dedupeById(records: Open311Request[]): Open311Request[] {
+  const seenIds = new Set<string>();
+  return records.filter((record) => {
+    if (record.SERVICE_REQUEST_ID == null || record.SERVICE_REQUEST_ID === '') return true;
+    const id = String(record.SERVICE_REQUEST_ID);
+    if (seenIds.has(id)) return false;
+    seenIds.add(id);
+    return true;
+  });
 }
 
 function fmtDate(d: Date): string {
