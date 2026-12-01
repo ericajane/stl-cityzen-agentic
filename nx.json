@@ -42,7 +42,6 @@
       }
     }
   ],
-  "nxCloudId": "69a4e7888ef2e8f4fee0ef45",
   "targetDefaults": {
     "@angular/build:application": {
       "cache": true,
