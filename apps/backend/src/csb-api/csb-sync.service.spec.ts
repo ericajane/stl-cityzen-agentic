@@ -24,7 +24,10 @@ function makeDb(): Database.Database {
       submit_to         TEXT,
       srx               REAL,
       sry               REAL,
-      neighborhood      TEXT
+      neighborhood      TEXT,
+      ward              TEXT,
+      group_name        TEXT,
+      caller_type       TEXT
     )
   `);
   return db;
@@ -187,6 +190,31 @@ describe('CsbSyncService', () => {
       expect(db.prepare('SELECT COUNT(*) as n FROM csb_requests').get()).toEqual({ n: 1 });
     });
 
+    it('preserves CSV-only columns (ward, group_name, caller_type) when re-syncing an existing record', async () => {
+      db.prepare(`INSERT INTO csb_requests (request_id, status, ward, group_name, caller_type)
+                  VALUES ('123', 'OPEN', '6', 'Streets', 'Phone')`).run();
+      mockFetchSince.mockResolvedValue([makeRecord({ STATUS: 'CLOSED' })]);
+
+      await service.sync();
+
+      const row = db.prepare('SELECT status, ward, group_name, caller_type FROM csb_requests WHERE request_id = ?')
+        .get('123') as Record<string, unknown>;
+      expect(row).toEqual({ status: 'CLOSED', ward: '6', group_name: 'Streets', caller_type: 'Phone' });
+    });
+
+    it('keeps an existing value when the API sends null for that field', async () => {
+      db.prepare(`INSERT INTO csb_requests (request_id, status, prob_address, neighborhood)
+                  VALUES ('123', 'OPEN', '500 Broadway', '27')`).run();
+      // No ADDRESS and no coordinates (so neighborhood lookup yields null)
+      mockFetchSince.mockResolvedValue([makeRecord({ ADDRESS: undefined, LAT: undefined, LONG: undefined })]);
+
+      await service.sync();
+
+      const row = db.prepare('SELECT prob_address, neighborhood FROM csb_requests WHERE request_id = ?')
+        .get('123') as Record<string, unknown>;
+      expect(row).toEqual({ prob_address: '500 Broadway', neighborhood: '27' });
+    });
+
     it('prevents concurrent syncs', async () => {
       let resolveFetch!: () => void;
       mockFetchSince.mockReturnValue(new Promise<Open311Request[]>((res) => {
@@ -220,6 +248,18 @@ describe('CsbSyncService', () => {
       const [from] = mockFetchSince.mock.calls[0] as [Date, Date];
       const expected = new Date('2025-06-14T00:00:00.000Z'); // 1 day before
       expect(from.toDateString()).toBe(expected.toDateString());
+    });
+
+    it('uses an explicit from date instead of the latest record when given', async () => {
+      db.prepare(`INSERT INTO csb_requests (request_id, status, date_time_init)
+                  VALUES ('recent', 'OPEN', '2026-11-30T00:00:00.000Z')`).run();
+      const explicitFrom = new Date('2026-10-19T00:00:00.000Z');
+
+      const result = await service.sync(explicitFrom);
+
+      const [from] = mockFetchSince.mock.calls[0] as [Date, Date];
+      expect(from).toEqual(explicitFrom);
+      expect(result.from).toBe('2026-10-19T00:00:00.000Z');
     });
   });
 });

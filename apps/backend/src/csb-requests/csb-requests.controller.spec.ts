@@ -138,7 +138,32 @@ describe('CsbRequestsController', () => {
 
       const result = await controller.sync();
       expect(result).toBe(syncResult);
-      expect(mockSync).toHaveBeenCalled();
+      expect(mockSync).toHaveBeenCalledWith();
+    });
+
+    it('treats an empty from as no override', async () => {
+      mockSync.mockResolvedValue({});
+      await controller.sync('');
+      expect(mockSync).toHaveBeenCalledWith();
+    });
+
+    it('passes a valid from date to the sync service', async () => {
+      mockSync.mockResolvedValue({});
+      await controller.sync('2026-10-19');
+      expect(mockSync).toHaveBeenCalledWith(new Date('2026-10-19'));
+    });
+
+    it('rejects an unparseable from date with a descriptive 400', async () => {
+      await expect(controller.sync('not-a-date')).rejects.toThrow(
+        'Invalid "from" query parameter "not-a-date"',
+      );
+      expect(mockSync).not.toHaveBeenCalled();
+    });
+
+    it('rejects a from date in the future', async () => {
+      const nextYear = `${new Date().getUTCFullYear() + 1}-01-01`;
+      await expect(controller.sync(nextYear)).rejects.toThrow('date is in the future');
+      expect(mockSync).not.toHaveBeenCalled();
     });
   });
 });

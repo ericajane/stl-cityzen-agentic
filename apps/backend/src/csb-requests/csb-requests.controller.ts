@@ -6,6 +6,7 @@ import {
   ParseIntPipe,
   DefaultValuePipe,
   HttpCode,
+  BadRequestException,
 } from '@nestjs/common';
 import { CsbRequestsService } from './csb-requests.service';
 import { CsbSyncService } from '../csb-api/csb-sync.service';
@@ -118,11 +119,27 @@ export class CsbRequestsController {
   /**
    * POST /api/csb-requests/sync
    * Triggers a manual sync from the St. Louis CSB API into SQLite.
+   * Optional `from` (ISO date, e.g. 2026-10-19) re-syncs from that date instead
+   * of from the newest record — used to backfill gaps.
    */
   @Post('sync')
   @HttpCode(200)
-  async sync() {
-    return this.syncService.sync();
+  async sync(@Query('from') from?: string) {
+    if (from === undefined || from === '') {
+      return this.syncService.sync();
+    }
+    const fromDate = new Date(from);
+    if (Number.isNaN(fromDate.getTime())) {
+      throw new BadRequestException(
+        `Invalid "from" query parameter "${from}": expected an ISO date such as 2026-10-19`,
+      );
+    }
+    if (fromDate.getTime() > Date.now()) {
+      throw new BadRequestException(
+        `Invalid "from" query parameter "${from}": date is in the future`,
+      );
+    }
+    return this.syncService.sync(fromDate);
   }
 
   /**
