@@ -305,17 +305,27 @@ export class CsbRequestsService implements OnModuleInit {
    * Returns request locations as WGS84 lat/lng points for the map view.
    * Rows with unrecoverable coordinates (null/null or true 0/0) are excluded.
    * Sign-flipped srx values are repaired before conversion (see repairMercatorPoint).
+   *
+   * Results are always scoped to a single month (decision-008): a missing `year`
+   * defaults to the current UTC year and a missing `month` to the current UTC
+   * month, so an unfiltered request can't return the entire dataset.
+   * `now` is injectable for tests.
    */
-  getMapPoints(params: {
-    neighborhood?: string;
-    ward?: string;
-    status?: string;
-    group?: string;
-    problemCode?: string;
-    year?: number;
-    month?: number;
-  }): MapPoint[] {
-    const { neighborhood, ward, status, group, problemCode, year, month } = params;
+  getMapPoints(
+    params: {
+      neighborhood?: string;
+      ward?: string;
+      status?: string;
+      group?: string;
+      problemCode?: string;
+      year?: number;
+      month?: number;
+    },
+    now: Date = new Date(),
+  ): MapPoint[] {
+    const { neighborhood, ward, status, group, problemCode } = params;
+    const year = params.year ?? now.getUTCFullYear();
+    const month = params.month ?? now.getUTCMonth() + 1;
 
     const conditions: string[] = ['srx IS NOT NULL AND sry IS NOT NULL'];
     const bindings: unknown[] = [];
@@ -325,8 +335,8 @@ export class CsbRequestsService implements OnModuleInit {
     if (status)       { conditions.push('status = ?');       bindings.push(status); }
     if (group)        { conditions.push('group_name = ?');   bindings.push(group); }
     if (problemCode)  { conditions.push('problem_code = ?'); bindings.push(problemCode); }
-    if (year)         { conditions.push("CAST(strftime('%Y', date_time_init) AS INTEGER) = ?"); bindings.push(year); }
-    if (month)        { conditions.push("CAST(strftime('%m', date_time_init) AS INTEGER) = ?"); bindings.push(month); }
+    conditions.push("CAST(strftime('%Y', date_time_init) AS INTEGER) = ?"); bindings.push(year);
+    conditions.push("CAST(strftime('%m', date_time_init) AS INTEGER) = ?"); bindings.push(month);
 
     const rows = this.db
       .prepare(

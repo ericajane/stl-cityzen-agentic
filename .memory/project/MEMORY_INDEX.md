@@ -1,6 +1,6 @@
 # Project Memory Index
 
-Last updated: 2026-10-07
+Last updated: 2026-11-30
 
 ## Active entries
 
@@ -24,6 +24,9 @@ Last updated: 2026-10-07
 
 - `decisions/decision-007.md` — Records the decision to colocate test files with source, matching the codebase's actual 100%-colocated convention; supersedes decision-002. Recorded 2026-10-07.
  Review by 2027-01-05.
+
+- `decisions/decision-008.md` — Records the decision to scope `map-points` responses to one month, with missing year/month defaulting to the current UTC year/month (MAP-1, option (a)). Recorded 2026-11-30.
+ Review by 2027-02-28.
 
 - `../knowledge/coding-standards.md` — Coding standards
  for this project. Human-maintained, read-only.

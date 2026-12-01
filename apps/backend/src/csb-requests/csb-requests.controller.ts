@@ -76,6 +76,8 @@ export class CsbRequestsController {
    * GET /api/csb-requests/map-points
    * Returns request locations as WGS84 lat/lng points for the map view,
    * with optional filters. Rows with unrecoverable coordinates are excluded.
+   * Always scoped to one month: omitted (or 0) year/month default to the
+   * current UTC year/month (decision-008).
    */
   @Get('map-points')
   getMapPoints(
