@@ -2,11 +2,19 @@
   "mcpServers": {
     "coursetools": {
       "type": "stdio",
-      "command": "python3",
+      "command": "/opt/mcp-venv/bin/python",
       "args": [
         "/workspace/mcp/coursetools_server.py"
       ],
       "env": {}
+    },
+    "storage": {
+      "type": "http",
+      "url": "http://127.0.0.1:8001/mcp"
+    },
+    "retrieval": {
+      "type": "http",
+      "url": "http://127.0.0.1:8002/mcp"
     }
   }
 }

@@ -5,13 +5,18 @@ STORAGE_PORT="${STORAGE_PORT:-8001}"
 RETRIEVAL_PORT="${RETRIEVAL_PORT:-8002}"
 CHUNKING="${CHUNKING:-paragraph}"
 BOUNDARY_THRESHOLD="${BOUNDARY_THRESHOLD:-0.75}"
+# The servers' Python dependencies live in this venv (see Dockerfile).
+MCP_PYTHON="${MCP_PYTHON:-/opt/mcp-venv/bin/python}"
+
+# Resolve server paths from the repo root so the script works from any directory.
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 mkdir -p /memory /memory/reference
 
-python3 mcp/storage/server.py --port "$STORAGE_PORT" &
+"$MCP_PYTHON" "$REPO_ROOT/mcp/storage/server.py" --port "$STORAGE_PORT" &
 STORAGE_PID=$!
 
-python3 mcp/retrieval/server.py \
+"$MCP_PYTHON" "$REPO_ROOT/mcp/retrieval/server.py" \
   --port "$RETRIEVAL_PORT" \
   --chunking "$CHUNKING" \
   --boundary-threshold "$BOUNDARY_THRESHOLD" &

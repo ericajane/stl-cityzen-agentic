@@ -1,5 +1,7 @@
 {
   "enabledMcpjsonServers": [
-    "coursetools"
+    "coursetools",
+    "storage",
+    "retrieval"
   ]
 }

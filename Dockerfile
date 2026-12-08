@@ -20,6 +20,7 @@ ENV NODE_ENV=development \
 #   iproute2 / net-tools / lsof    — inspect listening ports and network state
 #   dnsutils                       — DNS lookup inside the container
 #   make                           — run Makefiles in lesson starter kits
+#   python3-pip / python3-venv     — install the Python MCP SDK for the coursetools server
 RUN apt-get update && apt-get install -y \
     curl \
     git \
@@ -39,17 +40,37 @@ RUN apt-get update && apt-get install -y \
     lsof \
     dnsutils \
     make \
+    python3-pip \
+    python3-venv \
     && rm -rf /var/lib/apt/lists/*
+
+# --- Python MCP servers (mcp/coursetools_server.py, mcp/storage, mcp/retrieval) ---
+# Debian bookworm marks the system Python as externally managed (PEP 668), so the
+# packages go into a dedicated venv. .mcp.json and scripts/start-mcp-servers.sh
+# launch the servers with this venv's python.
+#   mcp                    — coursetools server (stdio)
+#   fastmcp / uvicorn      — storage + retrieval servers (streamable HTTP)
+#   sqlite-vec             — retrieval vector index
+#   sentence-transformers  — retrieval embeddings; torch comes from the CPU-only
+#                            index to avoid pulling multi-GB CUDA wheels
+RUN python3 -m venv /opt/mcp-venv \
+    && /opt/mcp-venv/bin/pip install --no-cache-dir \
+       --extra-index-url https://download.pytorch.org/whl/cpu \
+       "mcp>=1.2" \
+       "fastmcp>=2.3,<3" \
+       uvicorn \
+       sqlite-vec \
+       sentence-transformers \
+    && /opt/mcp-venv/bin/python -c "\
+from mcp.server.fastmcp import FastMCP; \
+import fastmcp, uvicorn, starlette, sqlite_vec, sentence_transformers; \
+print('Python MCP server imports OK')"
 
 # --- Project Node packages (replaces requirements.txt) ---
 COPY package*.json ./
-RUN npm ci
-
-# Verify critical Module 3.2 Node imports so the build fails fast on a bad package
-# (Update this list to match the actual packages in your package.json)
-RUN node -e "\
-require('@modelcontextprotocol/sdk'); \
-console.log('All Module 3.2 Node imports OK')"
+# --legacy-peer-deps matches CI (.github/workflows/ci.yml) and setup.md: jest 30 is
+# outside @angular-devkit/build-angular 17's optional jest peer range (^29.5.0).
+RUN npm ci --legacy-peer-deps
 
 # --- Node/npm global agent tooling ---
 # Claude Code is the primary agent harness for this course.
@@ -70,19 +91,18 @@ RUN node --version && \
 
 # --- ngrok ---
 RUN mkdir -p /etc/apt/keyrings \
-    && curl -sSL https://amazonaws.com \
+    && curl -sSL https://ngrok-agent.s3.amazonaws.com/ngrok.asc \
     | tee /etc/apt/keyrings/ngrok.asc >/dev/null \
-    && echo "deb [signed-by=/etc/apt/keyrings/ngrok.asc] https://amazonaws.com bookworm main" \
+    && echo "deb [signed-by=/etc/apt/keyrings/ngrok.asc] https://ngrok-agent.s3.amazonaws.com bookworm main" \
     | tee /etc/apt/sources.list.d/ngrok.list \
     && apt-get update && apt-get install -y ngrok \
     && rm -rf /var/lib/apt/lists/*
 
 # --- Claude Code configuration ---
-RUN mkdir -p /root/.claude/skills
-COPY skills/ /root/.claude/skills/
-
-RUN mkdir -p /root/.claude/agents
-COPY agents/ /root/.claude/agents/
+# Agents and skills are project-scoped in /workspace/.claude/ (bind-mounted at
+# runtime), so they are not baked into the image. The user-level dirs are created
+# empty for anything added later.
+RUN mkdir -p /root/.claude/skills /root/.claude/agents
 
 # Default settings + status line
 COPY settings.json /root/.claude/settings.json
