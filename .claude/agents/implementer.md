@@ -83,13 +83,14 @@ classification_ceiling:  "internal"
 calling_role:            "implementer"   # passed as metadata, not a tool param
 ```
 
-Phrase queries the way you would ask a colleague: "What file format did we
-choose for the export?" rather than terse keywords. When a result carries
+Phrase queries the way you would ask a colleague: "What tile source did we
+choose for the map view?" rather than terse keywords. When a result carries
 `retrieval_method: "keyword"` and no similarity score, treat it as lower
 confidence and verify the excerpt directly before relying on it.
 
 Always attribute a retrieved claim to its `source_document` in your output,
-for example: "per `decision-csv-format.md`, the export uses UTF-8 CSV."
+for example: "per `decision-004.md`, the map view uses USGS National Map
+basemap tiles."
 
 ## Handoff expectations
 
