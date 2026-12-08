@@ -1,75 +1,122 @@
-# stl-cityzen is a Node/TypeScript Nx monorepo (Angular frontend, NestJS
-# backend, SQLite via better-sqlite3) — not the Python project the course
-# template assumes, so we base on Node instead of Python and drop the
-# requirements.txt step entirely.
-#
-# Node 20 chosen to match .github/workflows/ci.yml (actions/setup-node
-# pins node-version: 20), so "works in the container" == "works in CI".
-FROM node:20-bookworm-slim
+FROM node:20-slim
 
 WORKDIR /workspace
 
-# build-essential + python3: better-sqlite3 is a native addon. Most of the
-# time npm pulls a prebuilt binary for linux/x64, but if that ever misses
-# (e.g. a future bump, or an arm64 host), npm falls back to compiling from
-# source via node-gyp, which needs these. git/bash/curl/ca-certificates are
-# general agent tooling; nano/procps are debugging QoL, same as the course
-# template.
+# --- Environment variables ---
+ENV NODE_ENV=development \
+    NPM_CONFIG_LOGLEVEL=warn \
+    # HuggingFace Transformers.js cache inside the workspace so models persist
+    # across container runs when /workspace is bind-mounted.
+    HF_HOME=/workspace/.cache/huggingface \
+    HOST=0.0.0.0 \
+    CLIENT_PORT=8502
+
+# --- OS packages ---
+# Core tools (curl, git, etc.) plus Module 3.2 diagnostics/build dependencies:
+#   build-essential                — compile native Node addons (e.g., better-sqlite3, sqlite-vec)
+#   sqlite3                        — inspect SQLite DBs used by storage MCP server
+#   jq                             — parse/pretty-print JSON from MCP responses
+#   unzip / less / tree            — general file inspection
+#   iproute2 / net-tools / lsof    — inspect listening ports and network state
+#   dnsutils                       — DNS lookup inside the container
+#   make                           — run Makefiles in lesson starter kits
 RUN apt-get update && apt-get install -y \
-    build-essential \
-    python3 \
     curl \
     git \
     bash \
     ca-certificates \
     nano \
     procps \
+    gettext-base \
+    build-essential \
+    sqlite3 \
+    jq \
+    unzip \
+    less \
+    tree \
+    iproute2 \
+    net-tools \
+    lsof \
+    dnsutils \
+    make \
     && rm -rf /var/lib/apt/lists/*
 
-# Install Claude Code
+# --- Project Node packages (replaces requirements.txt) ---
+COPY package*.json ./
+RUN npm ci
+
+# Verify critical Module 3.2 Node imports so the build fails fast on a bad package
+# (Update this list to match the actual packages in your package.json)
+RUN node -e "\
+require('@modelcontextprotocol/sdk'); \
+console.log('All Module 3.2 Node imports OK')"
+
+# --- Node/npm global agent tooling ---
+# Claude Code is the primary agent harness for this course.
 RUN npm install -g @anthropic-ai/claude-code
 
-# Install OpenCode
+# OpenCode is supported as an alternative harness.
 RUN npm install -g opencode-ai
 
-# --- Dependency layer -------------------------------------------------
-# Copy only the manifest files first (better layer caching: this layer only
-# rebuilds when dependencies change, not on every source edit) and run a
-# clean, reproducible install matching CI's flags exactly.
-#
-# This bakes node_modules into the IMAGE at /workspace/node_modules, built
-# fresh on Linux. We deliberately do NOT copy the rest of the source here —
-# app code is bind-mounted at `docker run` time instead, so the agent's
-# edits land directly on the host repo.
-#
-# Why bake node_modules into the image instead of installing it at
-# container start: this repo's committed node_modules folder was built on
-# macOS (e.g. sass-embedded-darwin-arm64, and better-sqlite3's compiled
-# binary) — those binaries won't load on Linux. If we just bind-mount the
-# host folder as-is, /workspace/node_modules inside the container would be
-# the broken Mac copy. Baking a Linux-built copy into the image, combined
-# with the node_modules *named volume* in the run command (see setup.md),
-# means Docker auto-populates that volume from this image layer on first
-# run, the volume then shadows whatever node_modules the bind mount would
-# have provided, and no npm install (i.e. no network) is needed at runtime.
-COPY package.json package-lock.json ./
-RUN npm ci --legacy-peer-deps
+# MCP servers for Slack and Gmail integrations.
+RUN npm install -g @modelcontextprotocol/server-slack
+RUN npm install -g @gongrzhe/server-gmail-autoauth-mcp
 
-# Claude Code configuration: default settings + status line
-RUN mkdir -p /root/.claude
+# Verify Node tooling versions
+RUN node --version && \
+    npm --version && \
+    (claude --version 2>/dev/null || claude version 2>/dev/null || echo "claude installed (no --version flag)") && \
+    (opencode --version 2>/dev/null || opencode version 2>/dev/null || echo "opencode installed (no --version flag)")
+
+# --- ngrok ---
+RUN mkdir -p /etc/apt/keyrings \
+    && curl -sSL https://amazonaws.com \
+    | tee /etc/apt/keyrings/ngrok.asc >/dev/null \
+    && echo "deb [signed-by=/etc/apt/keyrings/ngrok.asc] https://amazonaws.com bookworm main" \
+    | tee /etc/apt/sources.list.d/ngrok.list \
+    && apt-get update && apt-get install -y ngrok \
+    && rm -rf /var/lib/apt/lists/*
+
+# --- Claude Code configuration ---
+RUN mkdir -p /root/.claude/skills
+COPY skills/ /root/.claude/skills/
+
+RUN mkdir -p /root/.claude/agents
+COPY agents/ /root/.claude/agents/
+
+# Default settings + status line
 COPY settings.json /root/.claude/settings.json
 COPY statusline.sh /root/.claude/statusline.sh
 RUN chmod +x /root/.claude/statusline.sh
 
-# Copy entrypoint script
+# --- Workspace directory structure for Module 3.2 ---
+# /workspace itself is typically bind-mounted, so these dirs may be shadowed
+# at runtime. Creating them here ensures they exist in the image-only case
+# and documents the expected layout for the lesson.
+RUN mkdir -p \
+    /workspace/mcp-servers/storage \
+    /workspace/mcp-servers/retrieval \
+    /workspace/.cache/huggingface \
+    /workspace/docs \
+    /workspace/tests \
+    /memory/reference
+
+# Bake the reference corpus into the image so the retrieval server works
+# without a bind-mount. Mounting -v "$PWD/.memory":/memory at runtime
+# will shadow this with a live corpus for development use.
+COPY .memory/reference/ /memory/reference/
+
+# --- Entrypoint ---
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 RUN chmod +x /usr/local/bin/docker-entrypoint.sh
 
-# Student shell quality-of-life improvements
-RUN echo 'export PS1="stl-cityzen-agentic-agent:\\w# "' >> /root/.bashrc && \
+# --- Shell quality-of-life for learners ---
+RUN echo 'export PS1="stl-cityzen-agentic-agent:\w# "' >> /root/.bashrc && \
     echo 'alias ll="ls -alF"' >> /root/.bashrc && \
     echo 'alias la="ls -A"' >> /root/.bashrc && \
-    echo 'alias l="ls -CF"' >> /root/.bashrc
+    echo 'alias l="ls -CF"' >> /root/.bashrc && \
+    echo 'alias ports="lsof -i -P -n"' >> /root/.bashrc && \
+    echo 'alias mcp-servers="find /workspace/mcp-servers -maxdepth 3 -type f | sort"' >> /root/.bashrc
 
 ENTRYPOINT ["docker-entrypoint.sh"]
 CMD ["/bin/bash"]
