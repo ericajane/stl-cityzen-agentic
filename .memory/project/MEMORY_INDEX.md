@@ -1,6 +1,6 @@
 # Project Memory Index
 
-Last updated: 2026-11-30
+Last updated: 2026-12-08
 
 ## Active entries
 
@@ -27,6 +27,9 @@ Last updated: 2026-11-30
 
 - `decisions/decision-008.md` — Records the decision to scope `map-points` responses to one month, with missing year/month defaulting to the current UTC year/month (MAP-1, option (a)). Recorded 2026-11-30.
  Review by 2027-02-28.
+
+- `decisions/decision-009.md` — Records the confirmed USGS tile URL template (`USGSTopo`, `{z}/{y}/{x}` ordering) for the map view, resolving MAP-3's open question. Recorded 2026-12-08.
+ Review by 2027-03-08.
 
 - `../knowledge/coding-standards.md` — Coding standards
  for this project. Human-maintained, read-only.

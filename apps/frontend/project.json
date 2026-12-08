@@ -23,7 +23,10 @@
             "output": "/"
           }
         ],
-        "styles": ["apps/frontend/src/styles.scss"]
+        "styles": [
+          "apps/frontend/src/styles.scss",
+          "apps/frontend/src/styles/leaflet.css"
+        ]
       },
       "configurations": {
         "production": {
