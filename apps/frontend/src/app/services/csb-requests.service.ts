@@ -7,6 +7,8 @@ import type {
   CsbFilterOptions,
   MonthlyCount,
   GroupCount,
+  MapPoint,
+  MapPointsParams,
 } from '@org/types';
 import { environment } from '../../environments/environment';
 
@@ -23,6 +25,16 @@ export class CsbRequestsService {
       }
     }
     return this.http.get<CsbRequestSearchResult>(this.base, { params: httpParams });
+  }
+
+  getMapPoints(params: MapPointsParams): Observable<MapPoint[]> {
+    let httpParams = new HttpParams();
+    for (const [key, value] of Object.entries(params)) {
+      if (value !== undefined && value !== null && value !== '') {
+        httpParams = httpParams.set(key, String(value));
+      }
+    }
+    return this.http.get<MapPoint[]>(`${this.base}/map-points`, { params: httpParams });
   }
 
   getMonthlyStats(neighborhood?: string): Observable<MonthlyCount[]> {

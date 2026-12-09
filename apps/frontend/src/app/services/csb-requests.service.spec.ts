@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { CsbRequestsService } from './csb-requests.service';
-import type { CsbRequestSearchResult, CsbFilterOptions, MonthlyCount, GroupCount } from '@org/types';
+import type { CsbRequestSearchResult, CsbFilterOptions, MonthlyCount, GroupCount, MapPoint } from '@org/types';
 
 const BASE = 'http://localhost:3001/api/csb-requests';
 
@@ -70,6 +70,86 @@ describe('CsbRequestsService', () => {
       expect(p.get('page')).toBe('2');
       expect(p.get('pageSize')).toBe('10');
       req.flush({ data: [], total: 0, page: 2, pageSize: 10 });
+    });
+  });
+
+  describe('getMapPoints', () => {
+    const mockPoints: MapPoint[] = [
+      {
+        requestId: 'CSB-2025-0001',
+        lat: 38.627,
+        lng: -90.1994,
+        neighborhood: 'Downtown',
+        ward: '6',
+        problemName: 'Pothole',
+        address: '123 Main St',
+        status: 'OPEN',
+        dateTimeInit: '2025-03-01T12:00:00Z',
+      },
+    ];
+
+    it('GET /csb-requests/map-points with the correct URL', () => {
+      service.getMapPoints({}).subscribe((r) => expect(r).toEqual(mockPoints));
+
+      const req = httpMock.expectOne((r) => r.url === `${BASE}/map-points`);
+      expect(req.request.method).toBe('GET');
+      req.flush(mockPoints);
+    });
+
+    it('sends all populated filter params', () => {
+      service
+        .getMapPoints({
+          neighborhood: '27',
+          ward: '6',
+          status: 'OPEN',
+          group: 'Streets',
+          problemCode: 'POT',
+          year: 2025,
+          month: 6,
+        })
+        .subscribe();
+
+      const req = httpMock.expectOne((r) => r.url === `${BASE}/map-points`);
+      const p = req.request.params;
+      expect(p.get('neighborhood')).toBe('27');
+      expect(p.get('ward')).toBe('6');
+      expect(p.get('status')).toBe('OPEN');
+      expect(p.get('group')).toBe('Streets');
+      expect(p.get('problemCode')).toBe('POT');
+      expect(p.get('year')).toBe('2025');
+      expect(p.get('month')).toBe('6');
+      req.flush(mockPoints);
+    });
+
+    it('omits empty string, null, and undefined params', () => {
+      service
+        .getMapPoints({
+          neighborhood: '',
+          ward: undefined,
+          status: null as unknown as undefined,
+          group: '',
+          problemCode: undefined,
+        })
+        .subscribe();
+
+      const req = httpMock.expectOne((r) => r.url === `${BASE}/map-points`);
+      expect(req.request.params.has('neighborhood')).toBe(false);
+      expect(req.request.params.has('ward')).toBe(false);
+      expect(req.request.params.has('status')).toBe(false);
+      expect(req.request.params.has('group')).toBe(false);
+      expect(req.request.params.has('problemCode')).toBe(false);
+      req.flush(mockPoints);
+    });
+
+    it('sends year and month as strings, not numbers', () => {
+      service.getMapPoints({ year: 2025, month: 3 }).subscribe();
+
+      const req = httpMock.expectOne((r) => r.url === `${BASE}/map-points`);
+      expect(req.request.params.get('year')).toBe('2025');
+      expect(req.request.params.get('month')).toBe('3');
+      expect(typeof req.request.params.get('year')).toBe('string');
+      expect(typeof req.request.params.get('month')).toBe('string');
+      req.flush(mockPoints);
     });
   });
 

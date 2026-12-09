@@ -84,3 +84,13 @@ export interface MapPoint {
   status: string | null;
   dateTimeInit: string | null;
 }
+
+export interface MapPointsParams {
+  neighborhood?: string;
+  ward?: string;
+  status?: string;
+  group?: string;
+  problemCode?: string;
+  year?: number;
+  month?: number;
+}
