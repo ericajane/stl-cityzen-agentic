@@ -47,6 +47,8 @@ This isn't a defect in this run so much as a scope mismatch worth naming explici
 
 **Task:** Complete MAP-4 (`getMapPoints()` frontend service method) as specified in `docs/3.1/prd.md` / `docs/tickets.md`, explicitly via the orchestrator workflow — the user's instruction named the orchestrator directly, resolving Run 001's open question of whether to exercise that pipeline.
 
+**Commit:** `c4c380b` — "MAP-4: add getMapPoints() to the frontend service" (branch `workflow-assignment-prep`). Includes the implementer's three source/spec changes, the `docs/tickets.md` status flip, and `docs/run-summary.md`.
+
 **Agent version:** Claude Code main session (`claude-sonnet-5`) acting as the human's direct interface, invoking the `orchestrator` subagent (also `claude-sonnet-5`) via the `Agent` tool, which in turn invoked `planner` → `implementer` → `reviewer` → `tester` → `project-manager` per `docs/3.1/orchestration-diagram.md`. Full pipeline run, not a single-agent pass.
 
 ### What happened
