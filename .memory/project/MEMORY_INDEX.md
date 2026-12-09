@@ -1,6 +1,6 @@
 # Project Memory Index
 
-Last updated: 2026-12-08
+Last updated: 2026-12-09
 
 ## Active entries
 
@@ -30,6 +30,9 @@ Last updated: 2026-12-08
 
 - `decisions/decision-009.md` — Records the confirmed USGS tile URL template (`USGSTopo`, `{z}/{y}/{x}` ordering) for the map view, resolving MAP-3's open question. Recorded 2026-12-08.
  Review by 2027-03-08.
+
+- `decisions/decision-010.md` — Records the orchestrator verified-fact channel: facts are "verified" only when the orchestrator reads them itself from `docs/3.1/verified-results/`, never from relayed message text. Resolves Run 002's "no clean channel" finding. Recorded 2026-12-09.
+ Review by 2027-03-09.
 
 - `../knowledge/coding-standards.md` — Coding standards
  for this project. Human-maintained, read-only.

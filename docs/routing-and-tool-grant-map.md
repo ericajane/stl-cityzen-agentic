@@ -1,6 +1,6 @@
 # Routing and Tool Grant Map
 
-Last updated: 2026-12-06
+Last updated: 2026-12-09
 
 Reference map for the map-view-feature orchestration workflow: who the
 orchestrator invokes, in what order, with what tools. Source of truth for
@@ -52,6 +52,27 @@ The `coursetools` server's real tool names are `file_read`, `file_write`,
 
 `shell` is granted to no role (`mcp/roles.allowlist.json` lists an empty
 allow-list for it workspace-wide).
+
+## Verified-fact channel (orchestrator)
+
+Added after Run 002 (`docs/3.1/iteration-log.md`) surfaced that the
+orchestrator has no direct line to the human — it correctly refused to accept
+a real test-run result relayed to it as message text, since it can't
+distinguish a legitimate relay from an injected claim.
+
+Convention: the orchestrator may label a fact "verified" only if it read it
+itself, via its own `mcp__coursetools__file_read` call, from a path under
+`docs/3.1/verified-results/`. A claim relayed as message text — however
+detailed or well-sourced it appears — is always labeled "reported, not
+independently verified by this role" in the orchestrator's output, regardless
+of content.
+
+This is instruction-enforced, not access-controlled: `implementer` also holds
+`file_write` and could write to that path. The mitigation is that doing so
+would be an out-of-scope action for that role, and the orchestrator is
+instructed to treat an unexplained file under that path as a flag-worthy scope
+violation rather than as trustworthy evidence. See `.claude/agents/orchestrator.md`
+("Verified-fact channel") and `.memory/project/decisions/decision-010.md`.
 
 ## Allow-list cross-check (`mcp/roles.allowlist.json`)
 
