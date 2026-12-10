@@ -104,7 +104,7 @@ This isn't a defect in this run so much as a scope mismatch worth naming explici
 
 **Task:** Complete MAP-5 (`MapViewComponent`) as specified in `docs/3.1/prd.md` / `docs/tickets.md`, explicitly via the orchestrator workflow ("Complete the work for MAP-5 using the orchestrator").
 
-**Commit:** see "Outcome" below (branch `workflow-assignment-prep`).
+**Commit:** `69e1aa5` — "MAP-5: add MapViewComponent" (branch `workflow-assignment-prep`). Includes the three component files, the four `verified-results/` files, `docs/run-summary-MAP-5.md`, the `docs/tickets.md` status changes, and this entry.
 
 **Agent version:** Claude Code main session (`claude-opus-5-5`, Opus 5.5) acting as the human's interface, invoking the `orchestrator` subagent via the `Agent` tool and resuming it with `SendMessage`. The orchestrator in turn invoked `planner` → `implementer` → `reviewer` → `tester` (three rounds each for implementer/reviewer/tester) → `project-manager`. This is the first run since decision-010 (verified-fact channel) was adopted.
 
