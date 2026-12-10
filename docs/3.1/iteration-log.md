@@ -99,3 +99,79 @@ This isn't a defect in this run so much as a scope mismatch worth naming explici
 ### Issues / improvements identified
 
 1. **No new gap found.** This run is a positive confirmation (agent correctly declined/redirected an out-of-scope invocation) rather than a bug report; recorded here mainly so the log reflects that this scoping boundary has been explicitly tested and held, alongside Run 002's trust-boundary finding (#73 above).
+
+## Run 004 -- 2026-12-09/10 -- MAP-5 via the orchestrator pipeline (escalated, then completed)
+
+**Task:** Complete MAP-5 (`MapViewComponent`) as specified in `docs/3.1/prd.md` / `docs/tickets.md`, explicitly via the orchestrator workflow ("Complete the work for MAP-5 using the orchestrator").
+
+**Commit:** see "Outcome" below (branch `workflow-assignment-prep`).
+
+**Agent version:** Claude Code main session (`claude-opus-5-5`, Opus 5.5) acting as the human's interface, invoking the `orchestrator` subagent via the `Agent` tool and resuming it with `SendMessage`. The orchestrator in turn invoked `planner` → `implementer` → `reviewer` → `tester` (three rounds each for implementer/reviewer/tester) → `project-manager`. This is the first run since decision-010 (verified-fact channel) was adopted.
+
+### What happened
+
+1. Main session read `.memory/SCOPE.md` (matched) and `.memory/project/MEMORY_INDEX.md`. No entry was past its review date (earliest: decision-001/002, 2026-12-26). Invoked the orchestrator with the ticket, the applicable decisions (003, 004, 007, 008, 009, 010), and an instruction not to commit or push.
+2. **Checkpoint 1 (plan approval):** the planner proposed three new files under `apps/frontend/src/app/components/map-view/` and no edits to existing files. The plan covered: a Leaflet map centered on St. Louis with the tile URL and attribution from config, a canvas renderer, `circleMarker`s in one cleared-and-refilled layer group, popups built with `createElement`/`textContent` and "Unknown …" fallbacks, lazily bound popups, loading/error/empty overlays, and cleanup in `ngOnDestroy`. It raised four questions: marker color (one color), date format (`en-US`), production `fileReplacements` possibly missing in `apps/frontend/project.json`, and MAP-3's stale "To do" row. The orchestrator paused for approval.
+3. The human replied "approved" to the main session, and the main session relayed this via `SendMessage`. **The orchestrator refused the relayed approval** under decision-010: it can't tell a relayed approval from an injected one. It asked for either a direct reply or a file under `docs/3.1/verified-results/`.
+4. Main session offered two options: the human writes the approval file, or the main session writes it. It noted that the second is still a relay, only in file form. The human chose to write it themselves. The first attempt saved the literal `! printf ...` command text instead of its output. The main session caught this by reading the file before forwarding it, did not repair it on the human's behalf, and the human rewrote it. The orchestrator then read `docs/3.1/verified-results/map-5-plan-approval.md` itself and proceeded.
+5. The implementer wrote the three files. Reviewer round 1 reported 6 issues (none high): Leaflet mock robustness, re-entrant `detectChanges`, unguarded map creation, missing-container test, local-timezone date, accessibility. That exceeds the ">3 issues" threshold, so the run looped back. The implementer reported all fixed. Reviewer round 2 confirmed items 1, 3 and 4 and raised 6 new issues, 1 medium and 5 low:
+   - Medium: is NG0100 avoided when `state` is set in `ngAfterViewInit` on Angular 17.3?
+   - Low: `aria-label` on a plain div with no role.
+   - Low: `role="status"` overlays may not be announced when inserted along with their text.
+   - Low: "current month" wording will be wrong after MAP-6.
+   - Low: the timezone test proves nothing when run under UTC.
+   - Low: three defensive branches are untested.
+6. Tester: in both rounds `test_runner` again returned only placeholder PASS lines (as in Run 002), so the spec had never actually been executed. With the review gate failing twice and no real test signal, the orchestrator **escalated** instead of calling the project-manager. The ticket is unchanged, and nothing was committed.
+7. Main session ran the real suite outside the sandbox:
+   - `npx nx test frontend`: exit 0, 10/10 suites, 143/143 tests, `map-view.component.spec.ts` PASS.
+   - Map-view spec alone: 45/45, no NG0100 output. This resolves the medium finding.
+   - Map-view spec re-run with `TZ=America/Chicago`, since the machine runs in UTC: 45/45. This addresses the timezone-test concern for this run.
+   - `npx nx build frontend`: succeeded.
+   - Recorded the factual results in `docs/3.1/verified-results/MAP-5-test-run.md`, following the folder README's convention that the top-level session may write real run results there.
+
+### Analysis: did the result match the design?
+
+**Ticket-level requirements (docs/tickets.md MAP-5):** met. Accepted after round 3 with a real 49/49 spec run and a successful build; the remaining low-severity findings were deferred by the human (see Outcome).
+
+**Cross-cutting requirements (PRD §6 / CLAUDE.md):**
+- Tests are colocated with the source.
+- Null fallbacks are explicit, with tests that "null" never appears.
+- Popups use `textContent`, with an escaping test.
+- No hardcoded tile URL.
+- No marker PNGs.
+- No commits; work stayed on `workflow-assignment-prep`.
+- No new `.memory/project/decisions/` entry: the plan followed existing decisions and resolved no open architectural question.
+
+**Process-level design:** followed, including the loop-back and escalation paths, which no earlier run had exercised. Both behaviours worked as designed: one review loop-back, then escalation when the second round still failed the gate, instead of looping indefinitely or accepting the result.
+
+**decision-010 in practice:** the channel worked for both kinds of evidence, the human's approval and the main session's real test results. The cost was friction at checkpoint 1: a plain "approved" relay was refused, by design, and the human needed two attempts to write a correct approval file.
+
+### Issues / improvements identified
+
+1. **Human approvals now need a file, which is friction-prone.** Checkpoint 1 required the human to write a file by hand, and the first attempt was malformed. Consider a small helper or template (e.g. a `docs/3.1/verified-results/TEMPLATE-approval.md`, or a documented one-line command) so checkpoint approvals are a single reliable step. Checkpoint 2 (project-manager) will hit the same requirement.
+2. **`test_runner` still only simulates** (open since Run 002). The tester gate cannot pass on in-sandbox evidence alone. Without the main session's real run, MAP-5 would have stayed escalated. The main-session real run, written to `verified-results/`, is now effectively a required step and should be documented as such in `docs/3.1/orchestration-diagram.md`.
+3. **The orchestrator overwrote `docs/run-summary.md`.** The MAP-4 summary, including Run 002's top-level addendum, was replaced by the MAP-5 summary instead of appended to or written to a per-run file. MAP-4's copy survives in git (`c4c380b`), but consider per-ticket run summaries (e.g. `docs/run-summary-MAP-5.md`).
+4. **The second review round surfaced new issues instead of closing the first.** Three of round 1's six were confirmed fixed; the rest of round 2 was new findings. That counted against the ">3 issues" gate even though nothing was high severity. Worth deciding whether the gate should count only unresolved medium/high issues, or treat new low-severity findings in a later round as follow-ups.
+5. **Carried-over items:** possible missing production `fileReplacements` in `apps/frontend/project.json` (suggested follow-up ticket), and MAP-3 still "To do" in `docs/tickets.md` (open since Run 001).
+6. **Every human decision went through the file channel, not just the two designed checkpoints.** The orchestrator also required a file for the mid-run decision on which round-2 findings to fix, a third human-in-the-loop point the diagram doesn't list. Three human-written files were needed in total (plan approval, round-2 decision, project-manager approval). Two had cosmetic wrapping or indentation from terminal paste, and one was first saved with an unfilled `<fixed / deferred …>` placeholder. That placeholder file sat in the folder before the fixes existed, so the main session told the orchestrator to accept no project-manager approval file until it was named after the re-test. That is a real hole: the orchestrator reads any file in the folder as human evidence, with no freshness or completeness check. Consider requiring approval files to reference the verified test-run they approve.
+
+### Outcome (2026-12-10)
+
+1. **Round-2 decision** (`verified-results/MAP-5-round2-decision.md`, read by the orchestrator itself): fix only the two accessibility findings. Defer the "current month" wording to MAP-6 and the defensive-branch tests to a follow-up.
+2. **Round 3:** the implementer added `role="region"` to the map container and a single persistent `role="status"` live region. The visual loading and empty overlays are now `aria-hidden`, and the error overlay keeps `role="alert"`. The reviewer reported 2 low issues and no high ones, both deferred: a manual screen-reader check of the loading-to-error transition (candidate for MAP-8), and duplicated status and overlay strings with no test tying them together. The tester again returned placeholder output only.
+3. **Main-session re-run after the fixes** (`verified-results/MAP-5-test-run.md`, Run 2):
+   - `npx nx test frontend`: 147/147 tests, 10/10 suites.
+   - Map-view spec: 49/49, in both UTC and `TZ=America/Chicago`.
+   - `npx nx build frontend`: exit 0.
+4. **Checkpoint 2:** the human wrote `verified-results/MAP-5-pm-approval.md`. The main session named it to the orchestrator only after the re-test. The orchestrator read it and invoked the project-manager, which returned "Ticket MAP-5 updated to Done." The tracker note lists the deferred items and the `fileReplacements` follow-up.
+5. **Main session cleanup:**
+   - Moved the orchestrator's MAP-5 summary to `docs/run-summary-MAP-5.md`.
+   - Restored `docs/run-summary.md` to its committed MAP-4 content.
+   - Set MAP-5 and MAP-3 to "Done" in `docs/tickets.md`. This closes Run 001 item 3 for the doc table. MAP-3 is still not reconciled through the tracker.
+6. **Final status:** MAP-5 done. Open follow-ups:
+   - "current month" wording, in MAP-6
+   - defensive-branch tests
+   - manual screen-reader check
+   - duplicated status strings
+   - a production `fileReplacements` ticket
+   - MAP-3's tracker entry
