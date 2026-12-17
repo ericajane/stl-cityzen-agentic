@@ -14,9 +14,9 @@ CSV column repair tool (PR #8), Nx Cloud removal (PR #9).
 
 | ID     | Title                                         | Area     | Depends on   | Status |
 |--------|-----------------------------------------------|----------|--------------|--------|
-| MAP-3  | Leaflet setup and tile configuration          | Frontend | —            | To do  |
-| MAP-4  | `getMapPoints()` in the frontend service      | Frontend | —            | To do  |
-| MAP-5  | `MapViewComponent`                            | Frontend | MAP-3, MAP-4 | To do  |
+| MAP-3  | Leaflet setup and tile configuration          | Frontend | —            | Done   |
+| MAP-4  | `getMapPoints()` in the frontend service      | Frontend | —            | Done   |
+| MAP-5  | `MapViewComponent`                            | Frontend | MAP-3, MAP-4 | Done   |
 | MAP-6  | Map filters                                   | Frontend | MAP-5        | To do  |
 | MAP-7  | Map tab in the app shell                      | Frontend | MAP-5        | To do  |
 | MAP-8  | Map view verification and documentation       | Both     | MAP-3 – 7    | To do  |
@@ -46,7 +46,7 @@ From `CLAUDE.md` and `.memory/knowledge/coding-standards.md`:
 
 ## MAP-3 — Leaflet setup and tile configuration
 
-**Status:** To do · **Area:** Frontend · **Depends on:** —
+**Status:** Done · **Area:** Frontend · **Depends on:** —
 
 ### Why
 The map view uses Leaflet (decision-003) with USGS National Map basemap tiles
@@ -83,7 +83,7 @@ The map view uses Leaflet (decision-003) with USGS National Map basemap tiles
 
 ## MAP-4 — `getMapPoints()` in the frontend service
 
-**Status:** To do · **Area:** Frontend · **Depends on:** —
+**Status:** Done · **Area:** Frontend · **Depends on:** —
 
 ### Why
 The frontend has no way to call `GET /api/csb-requests/map-points` yet.
@@ -118,7 +118,7 @@ Add `getMapPoints(params)` to
 
 ## MAP-5 — `MapViewComponent`
 
-**Status:** To do · **Area:** Frontend · **Depends on:** MAP-3, MAP-4
+**Status:** Done · **Area:** Frontend · **Depends on:** MAP-3, MAP-4
 
 ### Why
 This is the core of the feature: plotting CSB requests on a map.

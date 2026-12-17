@@ -53,3 +53,6 @@ data/csb/
 **/*.db
 **/*.db-shm
 **/*.db-wal
+
+# Local caches (e.g. Hugging Face model downloads for the retrieval MCP server)
+/.cache

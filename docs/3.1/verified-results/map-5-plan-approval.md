@@ -1,0 +1,2 @@
+MAP-5 plan approved by Erica Knaup on 2026-12-09.
+Scope: plan as written (one blue marker color, toLocaleDateString en-US with fallback). Prod fileReplacements issue is a follow-up ticket, not part of MAP-5.

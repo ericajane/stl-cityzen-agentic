@@ -1,0 +1,58 @@
+<div class="bg-white rounded-xl shadow p-6 space-y-4">
+  <h2 class="text-lg font-semibold text-gray-800">CSB Requests Map</h2>
+
+  <div class="relative">
+    <!-- The map container is always in the DOM; Leaflet needs it for the map's lifetime. -->
+    <div
+      #mapContainer
+      class="h-[600px] w-full rounded-md"
+      role="region"
+      aria-label="Map of CSB requests"
+      data-testid="map-container"
+    ></div>
+
+    <!--
+      One persistent live region, always in the DOM so screen readers register it
+      before its text changes. Only its text changes by state (loading, empty, or
+      blank when ready/error). The visual overlays below are aria-hidden so the
+      same message is not announced twice. The error overlay keeps role="alert".
+    -->
+    <div class="sr-only" role="status" data-testid="map-status">
+      @if (state() === 'loading') {
+        Loading...
+      } @else if (state() === 'empty') {
+        No requests with locations for this month
+      }
+    </div>
+
+    @if (state() === 'loading') {
+      <div
+        class="absolute inset-0 z-[1000] flex items-center justify-center bg-white/70 pointer-events-none"
+        aria-hidden="true"
+        data-testid="map-loading"
+      >
+        <p class="text-sm text-gray-500">Loading...</p>
+      </div>
+    } @else if (state() === 'error') {
+      <div
+        class="absolute inset-0 z-[1000] flex items-center justify-center bg-white/80"
+        role="alert"
+        data-testid="map-error"
+      >
+        <p class="text-sm text-red-600">
+          Unable to load map points for the current month. Please try again later.
+        </p>
+      </div>
+    } @else if (state() === 'empty') {
+      <div
+        class="absolute inset-0 z-[1000] flex items-center justify-center pointer-events-none"
+        aria-hidden="true"
+        data-testid="map-empty"
+      >
+        <p class="text-sm text-gray-600 bg-white/90 rounded-md px-3 py-2 shadow">
+          No requests with locations for this month
+        </p>
+      </div>
+    }
+  </div>
+</div>

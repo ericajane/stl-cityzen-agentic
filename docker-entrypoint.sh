@@ -30,5 +30,18 @@ fi
     sleep 5
   done ) &
 
+# Start the storage (:8001) and retrieval (:8002) MCP servers in the background
+# so they are up before Claude Code connects (.mcp.json points at them over HTTP).
+# /workspace is bind-mounted, so the script comes from the live repo. Output goes
+# to a log file; check it if /mcp shows either server as failed.
+MCP_SERVERS_SCRIPT=/workspace/scripts/start-mcp-servers.sh
+MCP_SERVERS_LOG=/var/log/mcp-servers.log
+if [ -f "$MCP_SERVERS_SCRIPT" ]; then
+  bash "$MCP_SERVERS_SCRIPT" >"$MCP_SERVERS_LOG" 2>&1 &
+  echo "Starting storage + retrieval MCP servers (log: $MCP_SERVERS_LOG)"
+else
+  echo "WARNING: $MCP_SERVERS_SCRIPT not found; storage and retrieval MCP servers not started" >&2
+fi
+
 # exec so the command runs as PID 1 (correct signal handling / reaping).
 exec "$@"

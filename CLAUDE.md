@@ -1,5 +1,3 @@
-<!-- nx configuration start-->
-
 # App purpose
 
 - This app enables users to query recent data (2025 - present) from the St. Louis City Citizen Service Bureau by address, ward, month, and several other parameters. Eventually users will be able to create charts with the data.
@@ -73,4 +71,15 @@ maintained by humans directly.
 Read SCOPE.md at the root of .memory/ on startup. If it does not
 match this project, halt and report the mismatch before doing
 anything else.
-<!-- nx configuration end-->
+
+## Orchestrator workflow
+
+The map view feature (tickets MAP-3 through MAP-8, see `docs/3.1/prd.md` and
+`docs/tickets.md`) can be built through a multi-agent pipeline: orchestrator →
+planner → implementer → reviewer → tester → project-manager. Agent
+definitions live in `.claude/agents/` (`orchestrator.md`, `planner.md`,
+`implementer.md`, `reviewer.md`, `tester.md`, `project-manager.md`,
+`researcher.md`); the handoff sequence and branching/escalation rules are
+documented there and in `docs/3.1/orchestration-diagram.md`. This pipeline
+only runs when explicitly invoked (e.g. "run MAP-4 through the orchestrator
+agent") — it is not triggered automatically by a plain ticket request.
