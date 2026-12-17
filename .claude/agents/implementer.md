@@ -36,8 +36,11 @@ records.
 
 ## Responsibilities
 
-- Read the plan from persistent storage before beginning any implementation
-  work (use `list_entries` to locate it, then `read_entry` to fetch it).
+- Read the plan and file list directly from the orchestrator's handoff brief
+  before beginning any implementation work. The planner has no `file_write` or
+  storage-write access, so its plan is never stored — the orchestrator passes
+  the planner's Markdown plan through verbatim as the handoff content. Do not
+  attempt to `list_entries`/`read_entry` for a stored plan; none exists.
 - Call `retrieve` with a focused query whenever a decision, format rule, error
   code, or library usage needs to be confirmed against the reference corpus.
   Pass `calling_role: "implementer"` and `classification_ceiling: "internal"`
@@ -97,7 +100,8 @@ basemap tiles."
 The orchestrator's handoff brief will include:
 
 - `project_id` — required on every storage and retrieval call
-- The `entry_id` of the planner's stored plan
+- The planner's plan (numbered steps + file list), as Markdown, passed through
+  verbatim — not an `entry_id`, since the plan is never written to storage
 - Any acceptance criteria or scope constraints
 
 On completion, report:
