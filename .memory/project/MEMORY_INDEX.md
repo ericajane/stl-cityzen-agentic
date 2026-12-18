@@ -1,6 +1,6 @@
 # Project Memory Index
 
-Last updated: 2026-12-09
+Last updated: 2026-12-17
 
 ## Active entries
 
@@ -33,6 +33,9 @@ Last updated: 2026-12-09
 
 - `decisions/decision-010.md` — Records the orchestrator verified-fact channel: facts are "verified" only when the orchestrator reads them itself from `docs/3.1/verified-results/`, never from relayed message text. Resolves Run 002's "no clean channel" finding. Recorded 2026-12-09.
  Review by 2027-03-09.
+
+- `decisions/decision-011.md` — Records two review fixes: approval gates made explicit in the diagram/routing map (not just orchestrator prose), and the planner/implementer contract fixed so the implementer consumes the Markdown plan directly instead of fetching a never-written stored entry. Recorded 2026-12-17.
+ Review by 2027-03-17.
 
 - `../knowledge/coding-standards.md` — Coding standards
  for this project. Human-maintained, read-only.

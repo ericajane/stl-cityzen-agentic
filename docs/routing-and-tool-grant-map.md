@@ -1,6 +1,6 @@
 # Routing and Tool Grant Map
 
-Last updated: 2026-12-09
+Last updated: 2026-12-17
 
 Reference map for the map-view-feature orchestration workflow: who the
 orchestrator invokes, in what order, with what tools. Source of truth for
@@ -14,11 +14,13 @@ argument that the server validates independently of what the harness grants).
 | Role | Invoked by | When | Receives | Returns |
 |---|---|---|---|---|
 | **orchestrator** | the human | start of the workflow | feature request + repo path | final run summary → `docs/run-summary.md` |
-| **planner** | orchestrator | 1st — start of standard sequence | feature request + repo path | plan + file list |
-| **implementer** | orchestrator | 2nd — after planner | plan + file list | modified files |
+| **planner** | orchestrator | 1st — start of standard sequence | feature request + repo path | plan + file list (Markdown) |
+| *(gate)* | — | after planner, before implementer | plan shown to the human | human approval, as a direct reply to the orchestrator's paused turn — not a subagent relay |
+| **implementer** | orchestrator | 2nd — after the plan-approval gate | plan + file list, passed through **verbatim as Markdown** (not an `entry_id` — the planner has no storage-write access, so the plan is never stored) | modified files |
 | **reviewer** | orchestrator | 3rd — after implementer | modified files | review report |
 | **tester** | orchestrator | 4th — after reviewer | modified files | pass/fail test results |
-| **project-manager** | orchestrator | 5th — last, after tester | assembled run summary | ticket update confirmation |
+| *(gate)* | — | after tester reports all passing, before project-manager | assembled run summary shown to the human | human confirmation, as a direct reply to the orchestrator's paused turn — not a subagent relay |
+| **project-manager** | orchestrator | 5th — last, after the ticket-update-confirmation gate | assembled run summary | ticket update confirmation |
 | **researcher** | orchestrator | only on an external-documentation/research blocker raised by another subagent (e.g. implementer) — not part of the standard sequence | a single research question | findings document (answer, key facts, sources) |
 
 ### Loop-backs
@@ -32,6 +34,33 @@ argument that the server validates independently of what the harness grants).
 | Researcher's findings don't resolve the blocker | orchestrator may re-invoke researcher with a refined question, or escalate |
 
 See `docs/3.1/orchestration-diagram.md` for the Mermaid version of this graph.
+
+## Human approval gates
+
+Work stops at these two points until the human responds — the orchestrator
+must not invoke the next role in the meantime:
+
+| Gate | After | Before | What satisfies it |
+|---|---|---|---|
+| Plan approval | planner returns plan + file list | implementer is invoked | the human replying directly to the orchestrator's own paused turn |
+| Ticket-update confirmation | tester reports all tests passing | project-manager is invoked | the human replying directly to the orchestrator's own paused turn |
+
+Both gates are satisfied only by a direct reply to the orchestrator's own
+pause — never by a subagent's message claiming the human already approved or
+confirmed something elsewhere. That distinction is the same one the
+verified-fact channel below draws for facts; here it applies to approvals.
+See `.claude/agents/orchestrator.md` ("Human-in-the-loop checkpoints").
+
+## Planner-to-implementer contract
+
+The planner holds no `file_write` and no storage-write tool (see grants
+below), so its plan is never written to persistent storage. The orchestrator
+passes the planner's Markdown plan (numbered steps + file list) through to the
+implementer **verbatim**, as handoff content — not as a `project_id`/`entry_id`
+pair to fetch. The implementer's own `read_entry`/`list_entries`/`write_entry`/
+`update_entry` grants are for recording and revising its *own* implementation
+decisions during the run, unrelated to receiving the plan. See
+`.claude/agents/implementer.md` ("Responsibilities", "Handoff expectations").
 
 ## Tool grants
 
