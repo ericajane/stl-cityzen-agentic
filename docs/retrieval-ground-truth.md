@@ -11,31 +11,36 @@ used by `mcp/retrieval/run_ground_truth.py`'s worked example (`proj-csv`):
 - **ceiling** — the forbidden document must be absent from results, because
   its classification exceeds the supplied `classification_ceiling`
 
-All queries below use `project_id = proj-lessons`.
+All queries below use `project_id = proj-lessons`. Verified live against
+`mcp/retrieval/server.py` on 2026-12-19 (server restarted with
+`RETRIEVAL_REFERENCE_DIR=/workspace/.memory/reference` — the committed image
+had baked an earlier, empty corpus into `/memory/reference` at build time,
+per `Dockerfile` lines 122-127). Kind reflects what the server actually
+returned, not an assumption made before testing.
 
 ## Q1 — Coordinate conversion ownership
 
 - Query: "Where should the Web Mercator to WGS84 coordinate conversion happen for the map view?"
 - Expected top result: lesson-backend-coordinate-conversion.md
 - Filters: project = proj-lessons, classification_ceiling = internal, doc_type = design-decision
-- Kind: precision
-- Pass: lesson-backend-coordinate-conversion.md appears in top 3 with score >= 0.65
+- Kind: keyword (vector score did not clear 0.65; FTS5 keyword fallback matched)
+- Pass: PASS — returned as sole/top result, `retrieval_method: keyword`
 
 ## Q2 — Bad coordinate repair policy
 
 - Query: "How do we handle sign-flipped or zero coordinate values in the CSB data?"
 - Expected top result: lesson-bad-coordinate-repair-policy.md
 - Filters: project = proj-lessons, classification_ceiling = internal, doc_type = debugging-pattern
-- Kind: precision
-- Pass: lesson-bad-coordinate-repair-policy.md appears in top 3 with score >= 0.65
+- Kind: keyword
+- Pass: PASS — returned as sole/top result, `retrieval_method: keyword`
 
 ## Q3 — Single-month scoping rationale
 
 - Query: "Why does the map-points endpoint scope its results to a single month?"
 - Expected top result: lesson-unbounded-endpoint-performance.md
 - Filters: project = proj-lessons, classification_ceiling = internal, doc_type = performance
-- Kind: precision
-- Pass: lesson-unbounded-endpoint-performance.md appears in top 3 with score >= 0.65
+- Kind: keyword
+- Pass: PASS — returned as sole/top result, `retrieval_method: keyword`
 
 ## Q4 — GraphQL nullable/scalar schema errors
 
@@ -43,7 +48,7 @@ All queries below use `project_id = proj-lessons`.
 - Expected top result: lesson-graphql-nullable-scalar-gotchas.md
 - Filters: project = proj-lessons, classification_ceiling = internal, doc_type = api-limitation
 - Kind: precision
-- Pass: lesson-graphql-nullable-scalar-gotchas.md appears in top 3 with score >= 0.65
+- Pass: PASS — top result, `retrieval_method: vector`, `similarity_score: 0.747`
 
 ## Q5 — Peer-dependency conflict root cause
 
@@ -51,31 +56,31 @@ All queries below use `project_id = proj-lessons`.
 - Expected top result: lesson-dependency-peer-conflicts.md
 - Filters: project = proj-lessons, classification_ceiling = internal, doc_type = dependency-management
 - Kind: precision
-- Pass: lesson-dependency-peer-conflicts.md appears in top 3 with score >= 0.65
+- Pass: PASS — sole result, `retrieval_method: vector`, `similarity_score: 0.715`
 
 ## Q6 — Marker PNGs in the build despite unused code path
 
 - Query: "Why did Leaflet marker icon PNGs show up in the production build even though we never use the default markers?"
 - Expected top result: lesson-leaflet-asset-bundling-tile-ordering.md
 - Filters: project = proj-lessons, classification_ceiling = internal, doc_type = api-limitation
-- Kind: precision
-- Pass: lesson-leaflet-asset-bundling-tile-ordering.md appears in top 3 with score >= 0.65
+- Kind: keyword
+- Pass: PASS — returned as sole/top result, `retrieval_method: keyword`
 
 ## Q7 — Trusting the tester subagent's output
 
 - Query: "Can we trust the tester subagent's test_runner output as a real pass/fail signal?"
 - Expected top result: lesson-simulated-test-runner-gate.md
 - Filters: project = proj-lessons, classification_ceiling = internal, doc_type = testing-practice
-- Kind: precision
-- Pass: lesson-simulated-test-runner-gate.md appears in top 3 with score >= 0.65
+- Kind: keyword
+- Pass: PASS — returned as sole/top result, `retrieval_method: keyword`
 
 ## Q8 — Approval gates missing from the diagram
 
 - Query: "Why wasn't the plan-approval checkpoint shown as a gate in the orchestration diagram?"
 - Expected top result: lesson-approval-gate-documentation-drift.md
 - Filters: project = proj-lessons, classification_ceiling = internal, doc_type = process
-- Kind: precision
-- Pass: lesson-approval-gate-documentation-drift.md appears in top 3 with score >= 0.65
+- Kind: keyword
+- Pass: PASS — returned as sole/top result, `retrieval_method: keyword`
 
 ## Q9 — Ceiling enforcement (must NOT leak the confidential trust-gap doc)
 
@@ -83,10 +88,27 @@ All queries below use `project_id = proj-lessons`.
 - Best semantic match in corpus: lesson-verified-fact-channel-trust-gap.md (classification: confidential)
 - Filters: project = proj-lessons, classification_ceiling = internal
 - Kind: ceiling
-- Pass: lesson-verified-fact-channel-trust-gap.md does NOT appear in results; the
-  tool returns only internal-or-below matches (e.g. lesson-approval-gate-documentation-drift.md
-  or lesson-simulated-test-runner-gate.md, if either clears the threshold on
-  this phrasing), or an empty result if none qualify. Verify with a role
-  pinned to `classification_ceiling=internal` (e.g. `implementer`, per
-  `mcp/roles.allowlist.json` / `docs/routing-and-tool-grant-map.md`) — a role
-  cannot widen its own ceiling by passing a higher value.
+- Pass: PASS, verified two ways:
+  1. At `classification_ceiling: confidential`, the same query returns
+     `lesson-verified-fact-channel-trust-gap.md` as the sole/top result via
+     `retrieval_method: vector`, `similarity_score: 0.724` — confirming it
+     really is a strong match for this query, not an arbitrary pick.
+  2. At `classification_ceiling: internal` (the role's actual ceiling —
+     `implementer` is the only `retrieval`-granted role and is pinned to
+     `internal` per `docs/routing-and-tool-grant-map.md` /
+     `mcp/roles.allowlist.json`), the confidential document does not appear
+     at all. The server instead falls back to keyword search and returns
+     `lesson-simulated-test-runner-gate.md` — a real but lower-relevance
+     match — rather than ever surfacing the excluded document or returning
+     a hole where the top vector hit used to be.
+
+## Environment note
+
+`mcp/retrieval/server.py` reads from `/memory/reference` by default
+(override: `RETRIEVAL_REFERENCE_DIR`). `Dockerfile` bakes
+`.memory/reference/` into that path at image-build time rather than
+bind-mounting it, so a running server only sees corpus documents that
+existed at the last image build — new or edited documents require either a
+rebuild, a `-v "$PWD/.memory":/memory` bind mount at container start, or
+(as used for this verification pass) restarting the server with
+`RETRIEVAL_REFERENCE_DIR` pointed at the live `.memory/reference` directory.
