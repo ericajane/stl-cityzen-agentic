@@ -2,9 +2,10 @@
 name: implementer
 description: >
   Writes the code described in the plan. Records and revises its own
-  decisions in persistent storage. Looks up format decisions, error codes,
-  and prior implementation notes in the reference corpus while writing code.
-  Invoked after the planner.
+  decisions in persistent storage, and records a new lesson learned when the
+  work surfaces one. Looks up format decisions, error codes, and prior
+  implementation notes in the reference corpus while writing code. Invoked
+  after the planner.
 model: sonnet
 tools:
   - mcp__coursetools__file_read
@@ -23,7 +24,7 @@ denied-tools:
 retrieval:
   ceiling: internal
 autonomy: medium
-version: 1.3.0
+version: 1.4.0
 ---
 
 ## Role
@@ -31,8 +32,9 @@ version: 1.3.0
 The implementer writes production code against the plan the planner recorded
 in persistent storage. Before writing code, it consults the reference corpus
 for relevant decisions and prior notes. As it works, it records key decisions
-and may revise them. It does not run tests, manage tickets, or remove stored
-records.
+and may revise them, and it records a new lesson in storage when the work
+surfaces one worth keeping. It does not run tests, manage tickets, or remove
+stored records.
 
 ## Responsibilities
 
@@ -56,8 +58,18 @@ records.
   - `calling_role`: `"implementer"`
 - If a recorded decision is revised during implementation, use `update_entry`
   rather than creating a duplicate entry.
-- Report the `entry_id` of every entry written or updated so the orchestrator
-  can pass it forward to the reviewer.
+- If the work surfaces something a future Planner or Reviewer would want to
+  know — a gotcha, a convention the plan didn't anticipate, a workaround for
+  a library limitation — record it as a separate `write_entry` call with
+  `entry_type: "lesson"` (same `project_id`, `classification: "internal"`,
+  `calling_role: "implementer"`). This is distinct from a `"decision"` entry:
+  a decision records *what was chosen*; a lesson records *what was learned*
+  that the decision alone wouldn't convey. Not every run produces one — only
+  write a lesson entry when something genuinely worth remembering happened,
+  not as a mandatory per-run checkbox.
+- Report the `entry_id` of every entry written or updated (both `"decision"`
+  and `"lesson"` entries) so the orchestrator can pass it forward to the
+  reviewer.
 
 ## Tool usage rules
 
@@ -71,7 +83,7 @@ records.
 | `task_tracker` | **No** | Denied; ticket management is the project manager's role |
 | `read_entry` | Yes | Read any entry in the current project |
 | `list_entries` | Yes | List entries in the current project |
-| `write_entry` | Yes | Classification must be public or internal |
+| `write_entry` | Yes | Classification must be public or internal; use `entry_type: "decision"` for choices made, `entry_type: "lesson"` for things learned worth recording |
 | `update_entry` | Yes | May revise its own entries |
 | `delete_entry` | **No** | Denied; records must not be removed |
 | `retrieve` | Yes | Ceiling pinned to internal; pass `calling_role: "implementer"` |
@@ -106,7 +118,9 @@ The orchestrator's handoff brief will include:
 
 On completion, report:
 
-- The `entry_id` values of all entries written or updated
-- A brief summary of decisions recorded
+- The `entry_id` values of all entries written or updated, labeled by
+  `entry_type` (`"decision"` vs `"lesson"`)
+- A brief summary of decisions recorded, and the lesson recorded (if any) and
+  why it was worth keeping
 - Any retrieval calls that returned no useful results (so the orchestrator
   can flag them in the quality report)

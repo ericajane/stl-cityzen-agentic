@@ -1,6 +1,6 @@
 # Project Memory Index
 
-Last updated: 2026-12-17
+Last updated: 2026-12-20
 
 ## Active entries
 
@@ -36,6 +36,9 @@ Last updated: 2026-12-17
 
 - `decisions/decision-011.md` — Records two review fixes: approval gates made explicit in the diagram/routing map (not just orchestrator prose), and the planner/implementer contract fixed so the implementer consumes the Markdown plan directly instead of fetching a never-written stored entry. Recorded 2026-12-17.
  Review by 2027-03-17.
+
+- `decisions/decision-012.md` — Records a per-role storage/retrieval access review: Planner gains retrieval-only access (ceiling internal) to retrieve prior lessons before planning; Implementer gains a `"lesson"` entry type alongside its existing `"decision"` entries; Reviewer gains retrieval-only access to check standards/lessons while evaluating. Tester/PM/orchestrator/researcher keep none. Notes that ceiling enforcement is a declared convention, not a server-verified control. Recorded 2026-12-20.
+ Review by 2027-03-20.
 
 - `../knowledge/coding-standards.md` — Coding standards
  for this project. Human-maintained, read-only.

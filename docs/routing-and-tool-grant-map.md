@@ -1,6 +1,6 @@
 # Routing and Tool Grant Map
 
-Last updated: 2026-12-17
+Last updated: 2026-12-20
 
 Reference map for the map-view-feature orchestration workflow: who the
 orchestrator invokes, in what order, with what tools. Source of truth for
@@ -72,15 +72,66 @@ The `coursetools` server's real tool names are `file_read`, `file_write`,
 | Role | Granted | Explicitly denied |
 |---|---|---|
 | orchestrator | `Agent`, `mcp__coursetools__file_read`, `mcp__coursetools__file_write` | `codebase_search`, `shell`, `test_runner`, `task_tracker`, `web_search` |
-| planner | `file_read`, `codebase_search` | `file_write`, `shell`, `test_runner`, `task_tracker`, `web_search` |
+| planner | `file_read`, `codebase_search`, `mcp__retrieval__retrieve` | `file_write`, `shell`, `test_runner`, `task_tracker`, `web_search`, all `mcp__storage__*` |
 | implementer | `file_read`, `file_write`, `codebase_search`, plus `mcp__storage__read_entry`/`list_entries`/`write_entry`/`update_entry`, `mcp__retrieval__retrieve` | `shell`, `test_runner`, `task_tracker`, `mcp__storage__delete_entry` |
-| reviewer | `file_read`, `codebase_search` | `file_write`, `shell`, `test_runner`, `task_tracker`, `web_search` |
-| **tester** | **`file_read`, `test_runner`** | **`file_write`, `codebase_search`, `shell`, `task_tracker`, `web_search`** |
-| project-manager | `task_tracker` | `file_read`, `file_write`, `codebase_search`, `shell`, `test_runner`, `web_search` |
-| **researcher** | **`web_search`** | **`file_read`, `file_write`, `codebase_search`, `shell`, `test_runner`, `task_tracker`** |
+| reviewer | `file_read`, `codebase_search`, `mcp__retrieval__retrieve` | `file_write`, `shell`, `test_runner`, `task_tracker`, `web_search`, all `mcp__storage__*` |
+| **tester** | **`file_read`, `test_runner`** | **`file_write`, `codebase_search`, `shell`, `task_tracker`, `web_search`, all `mcp__storage__*`/`mcp__retrieval__*`** |
+| project-manager | `task_tracker` | `file_read`, `file_write`, `codebase_search`, `shell`, `test_runner`, `web_search`, all `mcp__storage__*`/`mcp__retrieval__*` |
+| **researcher** | **`web_search`** | **`file_read`, `file_write`, `codebase_search`, `shell`, `test_runner`, `task_tracker`, all `mcp__storage__*`/`mcp__retrieval__*`** |
 
 `shell` is granted to no role (`mcp/roles.allowlist.json` lists an empty
 allow-list for it workspace-wide).
+
+## Storage and retrieval access (per role)
+
+Added per decision-012, after a review of every role's bounded
+responsibility against the `storage` and `retrieval` MCP servers
+(`mcp/storage/SCHEMA.md`, `mcp/retrieval/SCHEMA.md`). No role is granted both
+servers' full operation set by default — each grant below is scoped to what
+that role's responsibility actually requires, and a blank "Storage ops"
+column means the role gets none.
+
+| Role | Storage ops | Retrieval (`retrieve`) | Classification ceiling | Why |
+|---|---|---|---|---|
+| orchestrator | none | none | n/a | Routes and assembles; never reads code or corpora directly, so neither server applies. |
+| planner | none | **Yes** — retrieves permitted prior lessons before proposing a plan | `internal` | Needs to check the `proj-lessons` corpus for relevant past decisions/gotchas before planning, but never records anything and has no live per-run entries to read — storage access would be unused capability. |
+| implementer | `read_entry`, `list_entries`, `write_entry`, `update_entry` (no `delete_entry`) | **Yes** — consults the corpus for format/decision/gotcha lookups while coding | `internal` | Writes `"decision"` entries for choices made and `"lesson"` entries for what was learned, and may revise either; needs the corpus to confirm prior conventions before implementing. No delete — records must not be removed. |
+| reviewer | none | **Yes** — retrieves relevant standards or prior lessons while evaluating | `internal` | Needs the corpus to check the implementer's change against known standards/gotchas, but makes no storage records of its own — it proposes, it doesn't persist. |
+| tester | none | none | n/a | Runs tests against files it's handed; no bounded responsibility touches either server. |
+| project-manager | none | none | n/a | Updates the ticket tracker only; has no reason to read or write either server. |
+| researcher | none | none | n/a | Answers one external web-research question; out of scope for both servers by design. |
+
+Three responsibilities were assigned deliberately to name a single owner for
+each, rather than leaving them ambiguous across roles:
+
+- **Retrieve permitted prior lessons before deciding how the work should
+  proceed** → Planner, at the start of its one pass.
+- **Record a new lesson learned during the work** → Implementer, the only
+  role that creates or modifies code, via a `"lesson"`-typed `write_entry`
+  alongside its existing `"decision"` entries.
+- **Retrieve relevant standards or prior lessons while evaluating the
+  result** → Reviewer, while producing its review report.
+
+### Ceiling enforcement: declared, not server-verified
+
+Every role above with `retrieve` access is pinned to `classification_ceiling:
+"internal"` via a `retrieval: ceiling: internal` field in that role's own
+frontmatter (`.claude/agents/planner.md`, `reviewer.md`, `implementer.md`) —
+the same convention this codebase already used for the implementer before
+this review. This is a **declared configuration convention, not an
+independent technical guarantee**: `mcp/retrieval/server.py`'s `retrieve`
+tool accepts `classification_ceiling` as a caller-supplied argument and does
+not itself check the calling role against an allow-list the way
+`mcp/coursetools_server.py` does for `mcp/roles.allowlist.json`. The same
+shape of caveat already applies to the orchestrator's verified-fact channel
+(decision-010): the control holds only as long as the role continues to
+follow its own frontmatter and instructions.
+
+What *is* independently enforced, regardless of what a role's instructions
+say: whether a role may call `retrieve` or any `mcp__storage__*` tool at all.
+That is gated by Claude Code's own `tools`/`disallowedTools` frontmatter
+mechanism — the same mechanism that already keeps `shell` unreachable by any
+role — and does not depend on the role behaving as instructed.
 
 ## Verified-fact channel (orchestrator)
 
