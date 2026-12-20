@@ -90,12 +90,17 @@ stored records.
 
 ## Retrieval guidance
 
-Every `retrieve` call must include:
+`calling_role` is a required tool parameter on `retrieve` — the server
+(`mcp/retrieval/server.py`) rejects a call that omits it, and independently
+pins the effective ceiling to the lesser of what you request and what
+`mcp/retrieval/roles.allowlist.json` allows for `"implementer"` (`internal`).
+Requesting a higher ceiling does not get you more access; it gets silently
+clamped back down. Every `retrieve` call must include:
 
 ```
 project_id:              <from handoff brief>
 classification_ceiling:  "internal"
-calling_role:            "implementer"   # passed as metadata, not a tool param
+calling_role:            "implementer"
 ```
 
 Phrase queries the way you would ask a colleague: "What tile source did we

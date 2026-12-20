@@ -1,6 +1,6 @@
 # Routing and Tool Grant Map
 
-Last updated: 2026-12-20
+Last updated: 2026-12-20 (decision-013: server-side ceiling enforcement)
 
 Reference map for the map-view-feature orchestration workflow: who the
 orchestrator invokes, in what order, with what tools. Source of truth for
@@ -112,26 +112,39 @@ each, rather than leaving them ambiguous across roles:
 - **Retrieve relevant standards or prior lessons while evaluating the
   result** → Reviewer, while producing its review report.
 
-### Ceiling enforcement: declared, not server-verified
+### Ceiling enforcement: now server-verified (decision-013)
 
 Every role above with `retrieve` access is pinned to `classification_ceiling:
 "internal"` via a `retrieval: ceiling: internal` field in that role's own
-frontmatter (`.claude/agents/planner.md`, `reviewer.md`, `implementer.md`) —
-the same convention this codebase already used for the implementer before
-this review. This is a **declared configuration convention, not an
-independent technical guarantee**: `mcp/retrieval/server.py`'s `retrieve`
-tool accepts `classification_ceiling` as a caller-supplied argument and does
-not itself check the calling role against an allow-list the way
-`mcp/coursetools_server.py` does for `mcp/roles.allowlist.json`. The same
-shape of caveat already applies to the orchestrator's verified-fact channel
-(decision-010): the control holds only as long as the role continues to
-follow its own frontmatter and instructions.
+frontmatter (`.claude/agents/planner.md`, `reviewer.md`, `implementer.md`).
+As of decision-013, this is backed by a real server-side check, not only a
+declared convention: `mcp/retrieval/server.py`'s `retrieve` tool now requires
+a `calling_role` argument and computes
+`effective_ceiling = min(classification_ceiling, ROLE_CEILINGS[calling_role])`
+via `resolve_ceiling()`, where `ROLE_CEILINGS` is loaded from
+`mcp/retrieval/roles.allowlist.json` — the same allow-list pattern
+`mcp/coursetools_server.py` already used for its own tools
+(`mcp/roles.allowlist.json`), applied here to a ceiling instead of a binary
+allow/deny. A role that requests a higher ceiling than it's allowed is
+silently clamped back down inside the server itself; this holds regardless
+of what that role's own instructions say, and regardless of whether the
+role's frontmatter is correctly set. A `calling_role` missing from the
+allow-list defaults to the most restrictive ceiling (`public`) rather than
+full access.
 
-What *is* independently enforced, regardless of what a role's instructions
-say: whether a role may call `retrieve` or any `mcp__storage__*` tool at all.
-That is gated by Claude Code's own `tools`/`disallowedTools` frontmatter
-mechanism — the same mechanism that already keeps `shell` unreachable by any
-role — and does not depend on the role behaving as instructed.
+This closes the specific gap named in the original version of this section:
+previously, `classification_ceiling` was a caller-supplied argument the
+server trusted outright, the same shape of gap decision-010 named for the
+orchestrator's verified-fact channel. That channel remains
+instruction-enforced only (an out-of-scope `file_write` by the implementer is
+still only caught by convention, not blocked). Ceiling enforcement for
+`retrieve` no longer has that shape.
+
+What else is independently enforced, regardless of what a role's
+instructions say: whether a role may call `retrieve` or any
+`mcp__storage__*` tool *at all*. That is gated by Claude Code's own
+`tools`/`disallowedTools` frontmatter mechanism — the same mechanism that
+already keeps `shell` unreachable by any role.
 
 ## Verified-fact channel (orchestrator)
 

@@ -65,10 +65,16 @@ When invoked:
 
 ## Retrieval guidance
 
-Every `retrieve` call must include:
+`calling_role` is a required tool parameter on `retrieve` — the server
+(`mcp/retrieval/server.py`) rejects a call that omits it, and independently
+pins the effective ceiling to the lesser of what you request and what
+`mcp/retrieval/roles.allowlist.json` allows for `"planner"` (`internal`).
+Requesting a higher ceiling does not get you more access; it gets silently
+clamped back down. Every `retrieve` call must include:
 
 ```
 project_id:              "proj-lessons"
+calling_role:            "planner"
 classification_ceiling:  "internal"
 ```
 
@@ -80,8 +86,8 @@ colleague who worked the prior ticket. A result with
 verify the excerpt directly before letting it change the plan. The ceiling
 means a `confidential`-classified lesson (if one exists) will never surface
 here; do not attempt to raise `classification_ceiling` above `internal` to
-work around an empty result — an empty or thin result set is a valid
-outcome, not a bug to route around.
+work around an empty result — it would be clamped back down regardless, and
+an empty or thin result set is a valid outcome, not a bug to route around.
 
 ## Orchestration context
 

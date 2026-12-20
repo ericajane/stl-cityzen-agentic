@@ -40,6 +40,9 @@ Last updated: 2026-12-20
 - `decisions/decision-012.md` — Records a per-role storage/retrieval access review: Planner gains retrieval-only access (ceiling internal) to retrieve prior lessons before planning; Implementer gains a `"lesson"` entry type alongside its existing `"decision"` entries; Reviewer gains retrieval-only access to check standards/lessons while evaluating. Tester/PM/orchestrator/researcher keep none. Notes that ceiling enforcement is a declared convention, not a server-verified control. Recorded 2026-12-20.
  Review by 2027-03-20.
 
+- `decisions/decision-013.md` — Records closing decision-012's ceiling-enforcement gap: `mcp/retrieval/server.py`'s `retrieve` now requires `calling_role` and clamps `classification_ceiling` to that role's max via `mcp/retrieval/roles.allowlist.json`, mirroring `coursetools`'s own role allow-list. Notes `calling_role` is caller-supplied text, not an authenticated identity — spoofable in principle. Recorded 2026-12-20.
+ Review by 2027-03-20.
+
 - `../knowledge/coding-standards.md` — Coding standards
  for this project. Human-maintained, read-only.
  Last reviewed 2026-09-27.

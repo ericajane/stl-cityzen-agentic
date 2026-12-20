@@ -48,8 +48,12 @@ Parameters:
 
 - `query` (`str`, required): search text, phrased the way an agent would ask it.
 - `project_id` (`str`, required): only this project's documents are searched; must match `^[A-Za-z0-9-]+$`.
+- `calling_role` (`str`, required): the role making this call. Checked against the
+  role→ceiling allow-list (see "Classification enforcement" below); there is no
+  default, so a caller that omits it is rejected rather than silently getting
+  full access.
 - `top_k` (`int`, optional, default `3`): maximum number of results to return; must be between 1 and 20.
-- `classification_ceiling` (`str`, optional, default `internal`): highest classification a result may carry; one of `public`, `internal`, `confidential`, `secret`.
+- `classification_ceiling` (`str`, optional, default `internal`): highest classification a result may carry; one of `public`, `internal`, `confidential`, `secret`. This is a *request*, not a guarantee — see below.
 - `metadata_filters` (`dict`, optional): additional narrowing. Supported key: `doc_type`.
 
 Returns:
@@ -69,6 +73,7 @@ Example:
 retrieve(
   "What file format did we choose for the export?",
   "proj-csv",
+  calling_role="implementer",
   classification_ceiling="internal",
   metadata_filters={"doc_type": "decision"}
 )
@@ -84,11 +89,34 @@ The vector-confidence threshold is `0.65`.
 
 ## Classification enforcement
 
-The server filters out documents above the supplied ceiling before returning results.
+The server filters out documents above the *effective* ceiling before returning results. The effective ceiling is computed, not simply trusted:
 
-For example, a caller with `classification_ceiling="internal"` can receive `public` and `internal` documents, but never `confidential` or `secret` documents.
+```
+effective_ceiling = min(classification_ceiling, ROLE_CEILINGS[calling_role])
+```
 
-In the course harness, role definitions pin each granted role to an `internal` ceiling so the agent cannot widen its own access by passing a higher value.
+`ROLE_CEILINGS` is loaded at startup from `mcp/retrieval/roles.allowlist.json`
+(override: `RETRIEVAL_ROLE_CEILINGS`), mapping each role name to the highest
+`classification_ceiling` it may ever receive — mirroring the role allow-list
+`mcp/coursetools_server.py` already enforces for its own tools
+(`mcp/roles.allowlist.json`), applied here to a ceiling value instead of a
+binary allow/deny. A `calling_role` with no entry in the file defaults to the
+most restrictive ceiling (`public`) and logs a warning, the same fail-closed
+posture already used elsewhere in this server for an unrecognized document
+classification.
+
+For example, a caller with `calling_role="implementer"` (allowed ceiling:
+`internal`) that passes `classification_ceiling="secret"` is pinned down to
+`internal` regardless — it cannot widen its own access by requesting a higher
+value, because the request is clamped against the role's actual allowance
+before any filtering happens. A caller with `calling_role="implementer"` and
+`classification_ceiling="internal"` (at or below its allowance) is
+unaffected.
+
+This is enforced in `retrieve()` itself (`resolve_ceiling()`), independent of
+whatever an individual agent's own instructions say to pass — unlike a
+convention that only holds if every caller behaves, this one holds even if a
+caller tries to request more than it's allowed.
 
 ## Citation enforcement
 
