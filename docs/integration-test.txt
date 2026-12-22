@@ -1,0 +1,154 @@
+Run a full integration test of the storage and retrieval MCP servers defined in
+mcp/storage/server.py and mcp/retrieval/server.py (schemas in
+mcp/storage/SCHEMA.md and mcp/retrieval/SCHEMA.md). Use the live
+mcp__storage__* and mcp__retrieval__* tools — do not mock them. Use a
+dedicated test project_id of "proj-inttest" for every write so you never
+touch real proj-lessons/proj-csv data, and clean up every entry you create
+before finishing.
+
+Run every test below, capture the actual tool output for each, and score it
+pass/fail against the stated expectation. Do not skip a test because an
+earlier one failed — note the failure and continue. At the end, produce a
+single Markdown report with a table (Test ID | Tool | Scenario | Expected |
+Actual | Pass/Fail/Skip), a pass-rate summary, and a separate "Findings"
+section for anything that is architecturally notable but not a bug (see I3
+and I4).
+
+## Storage tests (mcp__storage__*)
+
+S1  write_entry(project_id="proj-inttest", entry_type="decision", title="t1",
+    content="c1", classification="public", calling_role="implementer") →
+    expect {entry_id} returned.
+S2  write_entry same args but classification="internal" → expect success,
+    different entry_id.
+S3  write_entry classification="confidential" → expect rejection (server
+    only accepts public/internal writes).
+S4  write_entry classification="secret" → expect rejection.
+S5  write_entry project_id="proj int test" (space) → expect rejection
+    (must match ^[A-Za-z0-9-]+$).
+S6  write_entry content="" (empty) → expect rejection.
+S7  read_entry(project_id="proj-inttest", entry_id=<S2's id>) → expect the
+    exact title/content/classification from S2.
+S8  read_entry with the S2 entry_id but a different project_id (e.g.
+    "proj-lessons") → expect "not found" (project scoping enforced).
+S9  read_entry with a random/nonexistent entry_id → expect "not found".
+S10 list_entries(project_id="proj-inttest") → expect S1 and S2's entries
+    present, and confirm each list row has NO "content" key (metadata-only).
+S11 list_entries(project_id="proj-inttest", entry_type="decision") → expect
+    only entry_type="decision" rows.
+S12 update_entry(project_id="proj-inttest", entry_id=<S2's id>,
+    content="c1-revised", calling_role="implementer") → expect success; then
+    read_entry to confirm content changed AND classification is still
+    "internal" (preserved).
+S13 update_entry on a nonexistent entry_id → expect rejection.
+S14 update_entry with content="" → expect rejection.
+S15 delete_entry(project_id="proj-inttest", entry_id=<S1's id>,
+    calling_role="implementer") → expect success.
+S16 read_entry on the S1 entry_id after S15 → expect "not found" (soft
+    delete).
+S17 list_entries(project_id="proj-inttest") after S15 → expect the S1 entry
+    absent, S2 still present.
+S18 delete_entry on the already-deleted S1 entry_id again → expect
+    rejection (can't delete what's already soft-deleted).
+S19 delete_entry on a nonexistent entry_id → expect rejection.
+
+## Retrieval tests (mcp__retrieval__retrieve)
+
+Use the existing proj-lessons corpus in .memory/reference for these (do not
+write to it). Known docs for reference: lesson-verified-fact-channel-trust-gap.md
+is classification: confidential; all other lesson-*.md files are internal.
+
+R1  retrieve(query="What did we learn about GraphQL nullable scalars?",
+    project_id="proj-lessons", calling_role="implementer",
+    classification_ceiling="internal") → expect non-empty results; every
+    result's classification must be "public" or "internal" (never above
+    ceiling), and every result must include source_document + chunk_index.
+R2  Same query, project_id="proj-doesnotexist" → expect empty list (project
+    scoping).
+R3  retrieve(query=<something that matches the confidential doc's topic —
+    inspect lesson-verified-fact-channel-trust-gap.md for the right phrasing>,
+    project_id="proj-lessons", calling_role="implementer",
+    classification_ceiling="secret") → expect the confidential doc is STILL
+    absent, because implementer's role ceiling (internal, from
+    mcp/retrieval/roles.allowlist.json) clamps the request regardless of what
+    was asked for.
+R4  Same confidential-topic query, calling_role="some-unlisted-role" (not in
+    roles.allowlist.json), classification_ceiling="internal" → expect the
+    role defaults to the most restrictive ceiling (public) and even
+    internal-classified docs are filtered out, not just the confidential one.
+R5  Same confidential-topic query, calling_role="ground-truth-verifier"
+    (ceiling "secret" per roles.allowlist.json), classification_ceiling=
+    "confidential" → expect the confidential doc IS returned. (Contrast with
+    R3/R4 — confirms the ceiling clamp works in both directions, not just
+    fail-closed.)
+R6  retrieve with top_k=0 → expect rejection. retrieve with top_k=21 →
+    expect rejection.
+R7  retrieve with classification_ceiling="top-secret" (invalid value) →
+    expect rejection.
+R8  retrieve with metadata_filters={"author": "x"} (unsupported key) →
+    expect rejection.
+R9  retrieve with metadata_filters={"doc_type": "testing-practice"} and a
+    query matched to lesson-simulated-test-runner-gate.md → expect only
+    that doc_type comes back.
+R10 retrieve with query="" (empty) → expect rejection.
+R11 retrieve with project_id="proj lessons" (space) → expect rejection.
+R12 retrieve omitting calling_role entirely → expect rejection (no default
+    — must be explicit).
+R13 Pick a query you expect to score below the 0.65 vector threshold but
+    share keywords with a doc (e.g. a plain restatement of a lesson title) →
+    expect retrieval_method: "keyword", similarity_score: null.
+R14 Pick a query phrased close to a doc's actual language → expect
+    retrieval_method: "vector" with similarity_score >= 0.65.
+
+## Integration tests (storage + retrieval chained, mirrors how
+## .claude/agents/implementer.md actually uses both servers)
+
+I1  Call retrieve(calling_role="implementer", project_id="proj-lessons",
+    classification_ceiling="internal", query=<any real question>) and note
+    the top result's source_document/chunk_index. Then write_entry a
+    "decision" entry into project_id="proj-inttest" whose content cites that
+    source_document#chunk_index. read_entry to confirm the round trip.
+    update_entry to revise its content. read_entry again to confirm the
+    revision landed and classification is unchanged. list_entries to confirm
+    exactly one live entry. delete_entry it. read_entry + list_entries again
+    to confirm it's gone. Report each step's pass/fail individually.
+I2  With "proj-inttest" entries still in storage from S1-S19/I1 (or fresh
+    ones), call retrieve(project_id="proj-inttest", ...) → expect an empty
+    list, since proj-inttest has no documents in the reference corpus. This
+    confirms the two servers' project scoping doesn't let one leak into or
+    depend on the other.
+I3  Finding, not a pass/fail test: attempt write_entry with
+    classification="confidential" under proj-inttest (expect rejection, per
+    S3), then compare against R5 where retrieval DOES surface a confidential
+    doc for an authorized role. Write one sentence in the Findings section
+    stating that storage enforces a write-time classification ceiling while
+    retrieval enforces a read-time one, and that this asymmetry is correct
+    per each server's SCHEMA.md, not a bug.
+I4  Call mcp__storage__update_entry and mcp__storage__delete_entry directly
+    with calling_role="tester" and calling_role="project-manager" against a
+    proj-inttest entry. Per docs/routing-and-tool-grant-map.md, neither role
+    is supposed to have these operations. Check whether the storage SERVER
+    itself rejects these calls based on calling_role, or silently allows
+    them. (Read mcp/storage/server.py first — note whether any function
+    validates calling_role before executing.) Report the actual behavior
+    plainly in Findings: if the server allows it, state that role
+    enforcement for storage operations lives only in the Claude Code agent
+    tool-grant layer (tools/disallowedTools), not server-side — so this
+    should not be mistaken for a passing security control.
+I5  Best-effort only: if you have filesystem access to the audit log (default
+    /memory/storage-audit.log, or check STORAGE_DB_PATH/STORAGE_AUDIT_PATH env
+    vars for this environment's actual path), check that every write/update/
+    delete from this test run produced one JSON audit line with the
+    calling_role you passed. If you don't have filesystem access, mark this
+    "Skipped (no filesystem access)" rather than guessing.
+
+## Cleanup
+
+Before finishing, call list_entries(project_id="proj-inttest") and
+delete_entry every remaining live entry so no test residue is left behind.
+
+## Output
+
+Produce the final report as described above (table + summary + Findings).
+Do not silently reclassify a failing case as passing — if a test's actual
+result disagrees with its stated expectation, report it as FAIL and say so.
