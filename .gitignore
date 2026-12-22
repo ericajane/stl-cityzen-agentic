@@ -56,3 +56,9 @@ data/csb/
 
 # Local caches (e.g. Hugging Face model downloads for the retrieval MCP server)
 /.cache
+
+# Python bytecode cache
+__pycache__/
+
+# MCP server runtime output (audit log, not source)
+.memory/storage-audit.log
