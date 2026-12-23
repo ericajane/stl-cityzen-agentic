@@ -1,6 +1,6 @@
 # Project Memory Index
 
-Last updated: 2026-12-20
+Last updated: 2026-12-22
 
 ## Active entries
 
@@ -42,6 +42,9 @@ Last updated: 2026-12-20
 
 - `decisions/decision-013.md` — Records closing decision-012's ceiling-enforcement gap: `mcp/retrieval/server.py`'s `retrieve` now requires `calling_role` and clamps `classification_ceiling` to that role's max via `mcp/retrieval/roles.allowlist.json`, mirroring `coursetools`'s own role allow-list. Notes `calling_role` is caller-supplied text, not an authenticated identity — spoofable in principle. Recorded 2026-12-20.
  Review by 2027-03-20.
+
+- `decisions/decision-014.md` — Records that the orchestrator's two human-in-the-loop checkpoints (plan approval, ticket-update confirmation) are satisfied only via the orchestrator reading `docs/3.1/verified-results/<TICKET-ID>-{plan,pm}-approval.md` itself, extending decision-010's verified-fact channel to checkpoints; no checkpoint is satisfied by relayed message text. Recorded 2026-12-22.
+ Review by 2027-03-22.
 
 - `../knowledge/coding-standards.md` — Coding standards
  for this project. Human-maintained, read-only.

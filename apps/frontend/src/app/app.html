@@ -27,6 +27,14 @@
         >
           Charts
         </button>
+        <button
+          (click)="setTab('map')"
+          [class]="activeTab === 'map'
+            ? 'bg-white text-stl-blue px-4 py-2 rounded-md text-sm font-medium'
+            : 'text-blue-100 hover:text-white px-4 py-2 rounded-md text-sm font-medium transition-colors'"
+        >
+          Map
+        </button>
       </nav>
     </div>
   </header>
@@ -47,6 +55,11 @@
       <app-monthly-chart />
       <app-neighborhood-monthly-chart />
       <app-group-chart />
+    }
+
+    <!-- Map tab -->
+    @if (activeTab === 'map') {
+      <app-map-view />
     }
   </main>
 </div>

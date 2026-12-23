@@ -5,15 +5,16 @@ import { ResultsTableComponent } from './components/results-table/results-table.
 import { MonthlyChartComponent } from './components/monthly-chart/monthly-chart.component';
 import { NeighborhoodMonthlyChartComponent } from './components/neighborhood-monthly-chart/neighborhood-monthly-chart.component';
 import { GroupChartComponent } from './components/group-chart/group-chart.component';
+import { MapViewComponent } from './components/map-view/map-view.component';
 import { CsbRequestsService } from './services/csb-requests.service';
 import type { CsbRequestSearchParams, CsbRequestSearchResult } from '@org/types';
 
-type Tab = 'search' | 'charts';
+type Tab = 'search' | 'charts' | 'map';
 
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [CommonModule, SearchComponent, ResultsTableComponent, MonthlyChartComponent, NeighborhoodMonthlyChartComponent, GroupChartComponent],
+  imports: [CommonModule, SearchComponent, ResultsTableComponent, MonthlyChartComponent, NeighborhoodMonthlyChartComponent, GroupChartComponent, MapViewComponent],
   templateUrl: './app.html',
   styleUrl: './app.scss',
 })
