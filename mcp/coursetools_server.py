@@ -59,11 +59,42 @@ def safe_path(path: str) -> Path:
     return candidate
 
 
+# Paths exclusively owned by the storage and retrieval MCP servers. Those
+# servers enforce access control this one does not (classification ceilings,
+# project scoping, write-audit logging) — a generic workspace file reader has
+# no way to apply any of that, so it must not be able to reach these paths at
+# all, regardless of which role is calling. This is deliberately narrower
+# than all of `.memory/`: `.memory/project/` and `.memory/knowledge/` are
+# plain workspace docs meant to be read this way.
+RESTRICTED_DIRS = (Path(".memory/reference"),)
+RESTRICTED_FILES = (Path(".memory/storage.db"), Path(".memory/storage-audit.log"))
+
+
+def is_restricted(path: Path) -> bool:
+    """True if `path` falls under a storage/retrieval-server-exclusive path."""
+    try:
+        rel = path.relative_to(ROOT)
+    except ValueError:
+        return True  # outside root entirely; safe_path already blocks this too
+    if rel in RESTRICTED_FILES:
+        return True
+    return any(rel == d or d in rel.parents for d in RESTRICTED_DIRS)
+
+
 @mcp.tool()
 def file_read(role: str, path: str) -> str:
     """Read a UTF-8 text file from the project root."""
     authorize("file_read", role)
     target = safe_path(path)
+    if is_restricted(target):
+        raise PermissionError(
+            f"'{path}' is served exclusively by a dedicated MCP server — "
+            "the reference corpus is read via mcp__retrieval__retrieve "
+            "(which enforces classification ceilings and citations), and "
+            "the storage database/audit log are read via the mcp__storage__* "
+            "tools (which enforce project scoping and write auditing). "
+            "file_read cannot apply either control, so it cannot reach this path."
+        )
     if not target.exists() or not target.is_file():
         raise FileNotFoundError(path)
     return target.read_text(encoding="utf-8")
@@ -91,6 +122,8 @@ def codebase_search(role: str, query: str, root: str = ".", max_results: int = 2
         if len(results) >= max_results:
             break
         if any(part in ignored_dirs for part in path.parts):
+            continue
+        if is_restricted(path):
             continue
         if not path.is_file():
             continue
