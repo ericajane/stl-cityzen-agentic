@@ -1,0 +1,8 @@
+DATA-1 plan approved by Erica Knaup on 2026-12-23.
+Scope: plan as written (normalizeWard(), WardLookupService, runtime-derived problem-code mapping, group-fill mapping, enrichRecord() wiring, migrateWards() startup pass, idempotent backfill tool + Nx target, decision-016 recording the problem-code-format and shapefile-source calls, confirming no GraphQL/controller/resolver shape changes needed).
+
+Open question 1 (ward boundary shapefile source/license) is not yet resolved — no ward shapefile exists in the repo (the `/workspace/neighborhoods` folder checked during review turned out to be a duplicate of the existing `data/neighborhoods` neighborhoods shapefile, not a wards file; neighborhoods cannot substitute for wards per the ticket). Approved path forward: the Implementer proceeds now using a synthetic fixture shapefile to unit-test WardLookupService's point-in-polygon logic (inside/outside/boundary cases), with the service's config-driven directory lookup (mirroring NEIGHBORHOODS_DIR) left ready to receive the real ward shapefile later with no code change. The real shapefile is still being located and its license still needs confirming before anything is added under data/wards/ for production use — flag this explicitly as an unresolved item in the run summary, not silently closed.
+
+Problem-code storage format (open question 2): approved to proceed with the Implementer's recommended default (store CSV text codes as the primary format going forward) and record it as a decision.
+
+Other open questions (DBF field name, Nest module location, idempotency marker rule) are left to the Implementer to resolve during implementation, as the Planner already deferred them.

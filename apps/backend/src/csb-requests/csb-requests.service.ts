@@ -52,6 +52,21 @@ export function normalizeNeighborhood(raw: string | null | undefined): string | 
   return cleaned.padStart(2, '0');
 }
 
+/**
+ * Normalizes a raw ward string to a zero-padded 2-digit code (e.g. "01", "14"),
+ * or null for junk values (non-numeric, out-of-range for the city's 14 wards,
+ * whitespace-only, etc.). Mirrors normalizeNeighborhood's shape, but constrains
+ * the valid range to 1-14 (St. Louis has 14 wards) rather than 1-99.
+ */
+export function normalizeWard(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const cleaned = raw.trim().replace(/\s+/g, '');
+  if (!/^\d+$/.test(cleaned)) return null;
+  const n = parseInt(cleaned, 10);
+  if (n < 1 || n > 14) return null;
+  return cleaned.padStart(2, '0');
+}
+
 /** Maps DB snake_case column names to CsbRequest camelCase fields. */
 function rowToRequest(row: Record<string, unknown>): CsbRequest {
   return {
@@ -105,6 +120,7 @@ export class CsbRequestsService implements OnModuleInit {
         : 'SQLite ready — database is empty. Run: npx nx run backend:ingest',
     );
     this.migrateNeighborhoods();
+    this.migrateWards();
   }
 
   /**
@@ -137,6 +153,41 @@ export class CsbRequestsService implements OnModuleInit {
 
     if (changed > 0) {
       this.logger.log(`Neighborhood migration: normalized ${changed} distinct value(s)`);
+    }
+  }
+
+  /**
+   * One-time migration: normalizes all ward values in the DB to a consistent
+   * zero-padded 2-digit format (e.g. "1" → "01"), turning junk CSV-era values
+   * ("10th", "50", "100", ".") into null. Runs at startup; skips records that
+   * are already correct, so running it again (e.g. on every module init) is a
+   * no-op once the data is clean.
+   */
+  private migrateWards(): void {
+    const rows = this.db
+      .prepare(
+        "SELECT DISTINCT ward FROM csb_requests WHERE ward IS NOT NULL AND ward != ''",
+      )
+      .all() as { ward: string }[];
+
+    const update = this.db.prepare(
+      'UPDATE csb_requests SET ward = ? WHERE ward = ?',
+    );
+
+    let changed = 0;
+    const migrate = this.db.transaction(() => {
+      for (const { ward } of rows) {
+        const normalized = normalizeWard(ward);
+        if (normalized !== ward) {
+          update.run(normalized, ward);
+          changed++;
+        }
+      }
+    });
+    migrate();
+
+    if (changed > 0) {
+      this.logger.log(`Ward migration: normalized ${changed} distinct value(s)`);
     }
   }
 

@@ -1,6 +1,6 @@
 # Project Memory Index
 
-Last updated: 2026-12-22
+Last updated: 2026-12-23
 
 ## Active entries
 
@@ -45,6 +45,30 @@ Last updated: 2026-12-22
 
 - `decisions/decision-014.md` — Records that the orchestrator's two human-in-the-loop checkpoints (plan approval, ticket-update confirmation) are satisfied only via the orchestrator reading `docs/3.1/verified-results/<TICKET-ID>-{plan,pm}-approval.md` itself, extending decision-010's verified-fact channel to checkpoints; no checkpoint is satisfied by relayed message text. Recorded 2026-12-22.
  Review by 2027-03-22.
+
+- `decisions/decision-015.md` — Records generalizing the orchestrator's
+ scope beyond the Map View PRD: added `docs/3.1/prd-data-1.md` for DATA-1 and
+ an explicit ticket-to-PRD mapping (with a documented fallback) in
+ `orchestrator.md`, since `docs/3.1/prd.md` lists DATA-1 as a non-goal.
+ Recorded 2026-12-23.
+ Review by 2027-03-23.
+
+- `decisions/decision-016.md` — Records DATA-1's problem-code storage format
+ decision (resolves PRD open question 2): CSV text codes are the primary
+ format going forward; `CsbSyncService.enrichRecord()` resolves Open311
+ numeric codes to their CSV equivalent by `plain_english_name`, keeping and
+ logging unmatched numeric codes rather than dropping them. Recorded
+ 2026-12-23.
+ Review by 2027-03-23.
+
+- `decisions/decision-017.md` — Records DATA-1's ward-shapefile-fixture
+ approach: no real ward boundary shapefile exists yet (source/license still
+ unconfirmed, PRD open question 1 NOT resolved); `WardLookupService` was
+ built and unit-tested against a synthetic fixture
+ (`apps/backend/src/wards/test-fixtures/`), with `data/wards/` left empty and
+ `WARDS_DIR` fully config-ready for the real file with zero code changes.
+ Recorded 2026-12-23.
+ Review by 2027-03-23.
 
 - `../knowledge/coding-standards.md` — Coding standards
  for this project. Human-maintained, read-only.
