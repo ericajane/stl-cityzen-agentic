@@ -146,6 +146,53 @@ instructions say: whether a role may call `retrieve` or any
 `tools`/`disallowedTools` frontmatter mechanism — the same mechanism that
 already keeps `shell` unreachable by any role.
 
+### Write-operation enforcement: now server-verified (decision-018)
+
+Decision-013 deliberately scoped a storage-side fix out of its own pass:
+storage has no classification-ceiling concept to clamp, so the only
+analogous control it could gain was "a `coursetools`-style per-operation
+allow/deny" — left as a named, out-of-scope gap at the time. Decision-018
+closes that gap: `mcp/storage/server.py`'s `write_entry`, `update_entry`, and
+`delete_entry` now each require a non-empty `calling_role` (no default) and
+call a new `authorize(operation, calling_role)` before touching the
+database, checking the role against that operation's entry in
+`mcp/storage/roles.allowlist.json`:
+
+```json
+{
+  "write_entry": ["implementer"],
+  "update_entry": ["implementer"],
+  "delete_entry": []
+}
+```
+
+This is the same allow-list shape `mcp/coursetools_server.py` already uses
+for its own tools (`mcp/roles.allowlist.json`), applied here to storage's
+three write-class operations instead of a binary per-tool gate. An
+unauthorized or missing-role call now fails with a `PermissionError` before
+any row is read or written, and before an audit line is appended — this is
+why `b80190b6-4778-4bcd-894a-e5fd5396d70a` (a `proj-lessons` entry logged
+with `calling_role: "unknown"`, found while checking memory persistence)
+could happen before this fix and cannot happen the same way after it:
+`calling_role` was previously optional audit-only metadata defaulting to
+`"unknown"`, now it's a required, server-checked gate.
+
+`read_entry` and `list_entries` are unchanged — they take no `calling_role`
+and remain gated only by Claude Code's `tools`/`disallowedTools` mechanism,
+same as before. `delete_entry`'s allow-list is empty, matching every current
+role's actual grant (no `.claude/agents/*.md` grants `delete_entry`), so the
+tool is server-side unreachable by any role today, not just
+convention-denied.
+
+Same caveat as decision-013's `calling_role` for `retrieve`: this is still a
+caller-supplied string, not an authenticated identity. The fix stops a
+missing or unlisted role from silently succeeding; it does not stop a caller
+from passing `calling_role: "implementer"` when it isn't actually running as
+the implementer. Closing that would need the calling role established by
+something the caller can't choose for itself — e.g. a credential issued when
+each subagent is spawned and checked server-side — which is a materially
+larger change than this decision makes.
+
 ## Verified-fact channel (orchestrator)
 
 Added after Run 002 (`docs/3.1/iteration-log.md`) surfaced that the

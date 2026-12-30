@@ -1,6 +1,6 @@
 # Project Memory Index
 
-Last updated: 2026-12-23
+Last updated: 2026-12-29
 
 ## Active entries
 
@@ -69,6 +69,15 @@ Last updated: 2026-12-23
  `WARDS_DIR` fully config-ready for the real file with zero code changes.
  Recorded 2026-12-23.
  Review by 2027-03-23.
+
+- `decisions/decision-018.md` — Records server-side role-to-operation
+ enforcement for storage writes: `write_entry`/`update_entry`/`delete_entry`
+ now require a non-empty `calling_role` and check it against
+ `mcp/storage/roles.allowlist.json` via a new `authorize()` function,
+ closing the gap decision-013 scoped out of its own retrieval-ceiling fix.
+ Prompted by finding a `calling_role: "unknown"` entry in `proj-lessons`
+ while checking memory persistence. Recorded 2026-12-29.
+ Review by 2027-03-29.
 
 - `../knowledge/coding-standards.md` — Coding standards
  for this project. Human-maintained, read-only.

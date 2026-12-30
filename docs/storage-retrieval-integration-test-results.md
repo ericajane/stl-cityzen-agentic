@@ -87,3 +87,29 @@ of — particularly I4, since it means the routing/grant map in
 `docs/routing-and-tool-grant-map.md` is a convention enforced by the agent
 harness, not something the storage server itself can be relied on to
 enforce if called outside that harness.
+
+## Follow-up: I4 resolved (decision-018, 2026-12-29)
+
+Finding I4 above is no longer accurate as of decision-018: the storage
+server now checks `calling_role` against `mcp/storage/roles.allowlist.json`
+before `write_entry`, `update_entry`, or `delete_entry` touch the database.
+Re-ran the I4 scenario live against `proj-inttest` after restarting the
+server with the fix:
+
+| ID | Scenario | Result |
+|---|---|---|
+| F1 | `write_entry(calling_role="implementer")` | PASS — `entry_id` returned |
+| F2 | `write_entry(calling_role="reviewer")` | PASS — rejected: "role 'reviewer' is not on the allow-list for write_entry. Allowed roles: ['implementer']." |
+| F3 | `write_entry(calling_role="")` | PASS — rejected: "calling_role must be a non-empty string." |
+| F4 | `write_entry` with `calling_role` omitted | PASS — rejected at the tool-call layer: missing required argument (no default now exists) |
+| F5 | `update_entry(calling_role="reviewer")` | PASS — rejected, same message shape as F2 |
+| F6 | `update_entry(calling_role="implementer")` | PASS — succeeded |
+| F7 | `delete_entry(calling_role="implementer")` | PASS — rejected: "Allowed roles: none." (matches that no current role is granted `delete_entry`) |
+| F8 | `read_entry` / `list_entries` | PASS — unaffected, no regression |
+
+The I4 finding's original repro (`calling_role="tester"` / `"project-manager"`
+succeeding on `update_entry`/`delete_entry`) no longer reproduces — both are
+rejected the same way F2/F5 show. The caveat in decision-018 still applies:
+`calling_role` remains a caller-supplied string, not an authenticated
+identity, so this closes "unlisted or missing role succeeds" (what I4 found)
+but not "a caller lies about which listed role it is."
