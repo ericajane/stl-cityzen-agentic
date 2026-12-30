@@ -8,6 +8,8 @@ function makeDb(): Database.Database {
       request_id TEXT PRIMARY KEY,
       status TEXT,
       date_time_closed TEXT,
+      ward TEXT,
+      group_name TEXT,
       ${Object.values(CSV_ONLY_COLUMNS).map((col) => `${col} TEXT`).join(',\n      ')}
     )
   `);
@@ -47,8 +49,6 @@ describe('repairCsvOnlyColumns', () => {
     expect(selectRow(db, '100')).toMatchObject({
       caller_type: 'Phone',
       city: 'St. Louis',
-      group_name: 'Streets',
-      ward: '6',
       explanation: 'Referred',
     });
   });
@@ -62,17 +62,31 @@ describe('repairCsvOnlyColumns', () => {
     expect(selectRow(db, '100')).toMatchObject({ status: 'CLOSED', date_time_closed: '2026-11-01T00:00:00Z' });
   });
 
+  it('does not touch ward or group_name (DATA-1 moved ownership of these to ward-group-code-repair.ts)', () => {
+    db.prepare(`INSERT INTO csb_requests (request_id, ward, group_name)
+                VALUES ('100', NULL, NULL)`).run();
+
+    repairCsvOnlyColumns(db, [csvRecord({ WARD: '6', GROUP: 'Streets' })]);
+
+    // Even though the CSV record carries WARD/GROUP, this tool no longer
+    // owns those columns — they stay null here (ward-group-code-repair.ts's
+    // job), confirming CSV_ONLY_COLUMNS no longer includes them.
+    expect(selectRow(db, '100')).toMatchObject({ ward: null, group_name: null });
+    expect(CSV_ONLY_COLUMNS).not.toHaveProperty('WARD');
+    expect(CSV_ONLY_COLUMNS).not.toHaveProperty('GROUP');
+  });
+
   it('never overwrites a CSV-only column that already has a value', () => {
-    db.prepare("INSERT INTO csb_requests (request_id, ward, group_name) VALUES ('100', '7', NULL)").run();
+    db.prepare("INSERT INTO csb_requests (request_id, explanation) VALUES ('100', 'Already set')").run();
 
-    repairCsvOnlyColumns(db, [csvRecord({ WARD: '6' })]);
+    repairCsvOnlyColumns(db, [csvRecord({ EXPLANATION: 'New explanation' })]);
 
-    expect(selectRow(db, '100')).toMatchObject({ ward: '7', group_name: 'Streets' });
+    expect(selectRow(db, '100')).toMatchObject({ explanation: 'Already set' });
   });
 
   it('does not count a row as repaired when nothing was null', () => {
-    db.prepare(`INSERT INTO csb_requests (request_id, caller_type, city, group_name, ward, explanation)
-                VALUES ('100', 'Phone', 'St. Louis', 'Streets', '6', 'Referred')`).run();
+    db.prepare(`INSERT INTO csb_requests (request_id, caller_type, city, explanation)
+                VALUES ('100', 'Phone', 'St. Louis', 'Referred')`).run();
 
     const result = repairCsvOnlyColumns(db, [csvRecord()]);
 
@@ -80,7 +94,7 @@ describe('repairCsvOnlyColumns', () => {
   });
 
   it('does not count a row as repaired when the CSV value is also empty', () => {
-    db.prepare("INSERT INTO csb_requests (request_id, caller_type, city, group_name, ward, explanation) VALUES ('100', 'Phone', 'St. Louis', 'Streets', '6', 'Referred')").run();
+    db.prepare("INSERT INTO csb_requests (request_id, caller_type, city, explanation) VALUES ('100', 'Phone', 'St. Louis', 'Referred')").run();
 
     // Every other CSV-only column is null in the DB, but the CSV has nothing for them either.
     const result = repairCsvOnlyColumns(db, [csvRecord({ PARENT_ID: '', DATECANCELLED: '   ' })]);

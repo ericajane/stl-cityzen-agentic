@@ -1,7 +1,7 @@
 import Database from 'better-sqlite3';
 import { Test } from '@nestjs/testing';
 import { DATABASE_TOKEN } from '../database/database.module';
-import { CsbRequestsService, repairMercatorPoint } from './csb-requests.service';
+import { CsbRequestsService, repairMercatorPoint, normalizeWard } from './csb-requests.service';
 import { NeighborhoodLookupService } from '../neighborhoods/neighborhood-lookup.service';
 
 function makeDb(): Database.Database {
@@ -354,6 +354,39 @@ describe('CsbRequestsService', () => {
 
       expect(options.years).toEqual([2026, 2025, 2024]);
     });
+
+    it('surfaces a backfilled/enriched API-synced row in distinct lists (DATA-1 cross-cutting check)', () => {
+      // Simulates a row that went through CsbSyncService.enrichRecord() and
+      // CsbRequestsService backfill: ward/group/problem-code all populated
+      // with no shape changes needed here or in search()/getMapPoints().
+      insertRow(db, {
+        request_id: 'api-synced-1',
+        neighborhood: null,
+        ward: '09',
+        status: 'OPEN',
+        group_name: 'Streets',
+        problem_code: 'Weeds-Vacant Bldg',
+        date_time_init: '2026-04-01T00:00:00.000Z',
+        srx: -10046885,
+        sry: 4666741,
+      });
+
+      const options = service.getFilterOptions();
+      expect(options.wards).toContain('09');
+      expect(options.groups).toContain('Streets');
+      expect(options.problemCodes).toContain('Weeds-Vacant Bldg');
+
+      const searchResult = service.search({ ward: '09', page: 1, pageSize: 25 });
+      expect(searchResult.total).toBe(1);
+      expect(searchResult.data[0].requestId).toBe('api-synced-1');
+
+      const mapPoints = service.getMapPoints(
+        { ward: '09' },
+        new Date('2026-04-15T00:00:00.000Z'),
+      );
+      expect(mapPoints).toHaveLength(1);
+      expect(mapPoints[0].requestId).toBe('api-synced-1');
+    });
   });
 
   describe('getGroupStats', () => {
@@ -489,6 +522,111 @@ describe('CsbRequestsService', () => {
       expect(repairMercatorPoint(null, null)).toBeNull();
       expect(repairMercatorPoint(null, 4666741)).toBeNull();
       expect(repairMercatorPoint(-10046885, null)).toBeNull();
+    });
+  });
+
+  describe('normalizeWard', () => {
+    it.each([
+      ['01', '01'],
+      ['1', '01'],
+      ['14', '14'],
+      ['15', null],
+      ['10th', null],
+      ['50', null],
+      ['100', null],
+      ['.', null],
+      ['', null],
+    ])('normalizes %p to %p', (input, expected) => {
+      expect(normalizeWard(input)).toBe(expected);
+    });
+
+    it('returns null for null input', () => {
+      expect(normalizeWard(null)).toBeNull();
+    });
+
+    it('returns null for undefined input', () => {
+      expect(normalizeWard(undefined)).toBeNull();
+    });
+  });
+
+  describe('migrateWards (onModuleInit)', () => {
+    it('normalizes junk ward values on module init', async () => {
+      insertRow(db, { request_id: 'r1', ward: '1' });
+      insertRow(db, { request_id: 'r2', ward: '10th' });
+      insertRow(db, { request_id: 'r3', ward: '100' });
+
+      const module = await Test.createTestingModule({
+        providers: [
+          CsbRequestsService,
+          { provide: DATABASE_TOKEN, useValue: db },
+          { provide: NeighborhoodLookupService, useValue: { lookup: jest.fn().mockReturnValue(null) } },
+        ],
+      }).compile();
+      module.get(CsbRequestsService).onModuleInit();
+
+      const r1 = db.prepare('SELECT ward FROM csb_requests WHERE request_id = ?').get('r1') as Record<string, unknown>;
+      const r2 = db.prepare('SELECT ward FROM csb_requests WHERE request_id = ?').get('r2') as Record<string, unknown>;
+      const r3 = db.prepare('SELECT ward FROM csb_requests WHERE request_id = ?').get('r3') as Record<string, unknown>;
+      expect(r1['ward']).toBe('01');
+      expect(r2['ward']).toBeNull();
+      expect(r3['ward']).toBeNull();
+    });
+
+    it('does not redundantly update already-clean ward values', async () => {
+      insertRow(db, { request_id: 'r1', ward: '06' });
+
+      // sqlite's `changes` count after the migration transaction tells us
+      // directly whether any UPDATE actually ran, which is a stronger
+      // assertion than just checking the final value (which could pass even
+      // if a no-op UPDATE SET ward = '06' WHERE ward = '06' had fired).
+      const changesBefore = db.prepare('SELECT total_changes() as n').get() as { n: number };
+
+      const module = await Test.createTestingModule({
+        providers: [
+          CsbRequestsService,
+          { provide: DATABASE_TOKEN, useValue: db },
+          { provide: NeighborhoodLookupService, useValue: { lookup: jest.fn().mockReturnValue(null) } },
+        ],
+      }).compile();
+      module.get(CsbRequestsService).onModuleInit();
+
+      const changesAfter = db.prepare('SELECT total_changes() as n').get() as { n: number };
+      // migrateNeighborhoods() also runs during onModuleInit with no rows to
+      // touch (no neighborhood values inserted here), so any growth in
+      // total_changes() would come from an unwanted ward UPDATE.
+      expect(changesAfter.n).toBe(changesBefore.n);
+
+      const r1 = db.prepare('SELECT ward FROM csb_requests WHERE request_id = ?').get('r1') as Record<string, unknown>;
+      expect(r1['ward']).toBe('06');
+    });
+
+    it('running migration twice is a no-op the second time', async () => {
+      insertRow(db, { request_id: 'r1', ward: '10th' });
+      insertRow(db, { request_id: 'r2', ward: '7' });
+
+      const module = await Test.createTestingModule({
+        providers: [
+          CsbRequestsService,
+          { provide: DATABASE_TOKEN, useValue: db },
+          { provide: NeighborhoodLookupService, useValue: { lookup: jest.fn().mockReturnValue(null) } },
+        ],
+      }).compile();
+      const svc = module.get(CsbRequestsService);
+
+      svc.onModuleInit();
+      const afterFirst = db.prepare('SELECT request_id, ward FROM csb_requests ORDER BY request_id').all();
+
+      const changesBeforeSecond = db.prepare('SELECT total_changes() as n').get() as { n: number };
+      svc.onModuleInit();
+      const changesAfterSecond = db.prepare('SELECT total_changes() as n').get() as { n: number };
+      const afterSecond = db.prepare('SELECT request_id, ward FROM csb_requests ORDER BY request_id').all();
+
+      expect(afterSecond).toEqual(afterFirst);
+      expect(changesAfterSecond.n).toBe(changesBeforeSecond.n); // no UPDATE ran on the second pass
+      expect(afterFirst).toEqual([
+        { request_id: 'r1', ward: null },
+        { request_id: 'r2', ward: '07' },
+      ]);
     });
   });
 

@@ -1,6 +1,6 @@
 # Open Tickets
 
-Last updated: 2026-12-02
+Last updated: 2026-12-24
 
 Remaining work for the map view feature, plus data-quality follow-ups found
 while getting the backend sync working. Each ticket stands alone: it says what
@@ -18,9 +18,9 @@ CSV column repair tool (PR #8), Nx Cloud removal (PR #9).
 | MAP-4  | `getMapPoints()` in the frontend service      | Frontend | —            | Done   |
 | MAP-5  | `MapViewComponent`                            | Frontend | MAP-3, MAP-4 | Done   |
 | MAP-6  | Map filters                                   | Frontend | MAP-5        | To do  |
-| MAP-7  | Map tab in the app shell                      | Frontend | MAP-5        | To do  |
+| MAP-7  | Map tab in the app shell                      | Frontend | MAP-5        | Done   |
 | MAP-8  | Map view verification and documentation       | Both     | MAP-3 – 7    | To do  |
-| DATA-1 | Ward, group and problem code for API data     | Backend  | —            | To do  |
+| DATA-1 | Ward, group and problem code for API data     | Backend  | —            | Done   |
 | SYNC-1 | Retry failed API requests during sync         | Backend  | —            | To do  |
 
 MAP-3 and MAP-4 can run in parallel. DATA-1 and SYNC-1 are independent of the
@@ -197,16 +197,22 @@ Users need to choose which month and which kinds of requests appear on the map.
   - the empty-state message.
 
 ### Known limitation (depends on DATA-1)
-Until DATA-1 is done, the **ward, group and problem-code filters miss most
-requests from March 2026 onward**, because API-synced rows lack ward and group
-and use different problem codes. Either hide or flag those filters for recent
-months, or note the limitation in the UI. Decide when you start this ticket.
+DATA-1 is now done — API-synced requests have ward, group and a normalized
+problem code going forward, and existing rows have been backfilled. MAP-6
+itself hasn't been built yet, so until it is, the **ward, group and
+problem-code filters still don't exist in the UI at all**. One item carries
+over from DATA-1: production ward values will be `null` for every post-March
+2026 request until a real ward boundary shapefile is sourced and its license
+confirmed (DATA-1 shipped with a synthetic test fixture only — see
+decision-017). Either hide or flag the ward filter for affected months until
+that's resolved, or note the limitation in the UI. Decide when you start this
+ticket.
 
 ---
 
 ## MAP-7 — Map tab in the app shell
 
-**Status:** To do · **Area:** Frontend · **Depends on:** MAP-5
+**Status:** Done · **Area:** Frontend · **Depends on:** MAP-5
 
 ### Why
 The app has Search and Charts tabs. The map needs a way in.
@@ -257,7 +263,7 @@ The app has Search and Charts tabs. The map needs a way in.
 
 ## DATA-1 — Ward, group and problem code for API-synced requests
 
-**Status:** To do · **Area:** Backend · **Depends on:** —
+**Status:** Done · **Area:** Backend · **Depends on:** —
 
 ### Why
 Since March 2026, all data comes from the Open311 API rather than the CSV

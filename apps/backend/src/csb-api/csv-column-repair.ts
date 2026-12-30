@@ -1,10 +1,33 @@
 import type Database from 'better-sqlite3';
 
 /**
- * Columns that only exist in the CSV exports — the Open311 API never supplies
- * them. Before the sync switched to ON CONFLICT DO UPDATE, its INSERT OR REPLACE
- * nulled all of these whenever it re-fetched a CSV-ingested request.
- * Maps CSV header → DB column.
+ * Columns that only exist in the CSV exports — the Open311 API never
+ * supplies them directly on a record. Before the sync switched to
+ * ON CONFLICT DO UPDATE, its INSERT OR REPLACE nulled all of these whenever
+ * it re-fetched a CSV-ingested request. Maps CSV header → DB column.
+ *
+ * `ward` and `group_name` were removed from this map (DATA-1): although the
+ * CSV is still their original historical source, the API-sync path now
+ * *computes* both values itself (via point-in-polygon ward lookup and the
+ * problem-code→group mapping — see CsbSyncService.enrichRecord()) for every
+ * API-sourced record, so they're no longer CSV-exclusive in the sense this
+ * constant is meant to capture. Ownership of filling `ward`/`group_name` for
+ * existing rows now belongs solely to the DATA-1 backfill tool
+ * (ward-group-code-repair.ts / `npx nx run backend:repair-ward-group-code`),
+ * not this one — see that file's doc comment for its fill rules.
+ *
+ * Ordering in practice: this tool (`repair-csv-columns`) is expected to run
+ * first, as a one-time step against the original CSV export files, filling
+ * in genuinely CSV-only columns (caller_type, city, explanation, ...) for
+ * rows the old INSERT OR REPLACE sync nulled. `repair-ward-group-code` is
+ * expected to run after (and routinely, as an ongoing backfill for
+ * API-synced rows missing ward/group/problem-code) — but because both tools
+ * are independently fill-empty-only and idempotent (COALESCE-style: each
+ * only ever writes a currently-null column and is safe to re-run), running
+ * them in the opposite order, or interleaved across multiple runs, produces
+ * the same end state. Neither tool can "lose" to the other or double-write;
+ * there is no race to resolve, only a recommended default order for when a
+ * fresh CSV import is being repaired for the first time.
  */
 export const CSV_ONLY_COLUMNS: Record<string, string> = {
   CALLERTYPE: 'caller_type',
@@ -14,12 +37,10 @@ export const CSV_ONLY_COLUMNS: Record<string, string> = {
   EXPLANATION: 'explanation',
   GRANDPARENT_ID: 'grandparent_id',
   GRANDPARENT_NODE: 'grandparent_node',
-  GROUP: 'group_name',
   PARENT_ID: 'parent_id',
   PARENT_NODE: 'parent_node',
   PROBADDTYPE: 'prob_add_type',
   PROBLEMSID: 'problems_id',
-  WARD: 'ward',
 };
 
 export interface CsvColumnRepairResult {
@@ -34,8 +55,8 @@ export interface CsvColumnRepairResult {
 /**
  * Fills null CSV-only columns from the original CSV records. Only columns that
  * are currently NULL are written (COALESCE), so a value already in the DB is
- * never overwritten, and API-sourced columns (status, dates, address, ...)
- * aren't touched at all. Safe to run repeatedly.
+ * never overwritten, and API-sourced columns (status, dates, address, ward,
+ * group_name, ...) aren't touched at all. Safe to run repeatedly.
  */
 export function repairCsvOnlyColumns(
   db: Database.Database,

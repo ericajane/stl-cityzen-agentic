@@ -1,4 +1,10 @@
 {
+  "permissions": {
+    "allow": [
+      "mcp__coursetools__file_read",
+      "mcp__coursetools__codebase_search"
+    ]
+  },
   "enabledMcpjsonServers": [
     "coursetools",
     "storage",

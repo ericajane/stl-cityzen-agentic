@@ -1,0 +1,6 @@
+{
+  "planner": "internal",
+  "implementer": "internal",
+  "reviewer": "internal",
+  "ground-truth-verifier": "secret"
+}

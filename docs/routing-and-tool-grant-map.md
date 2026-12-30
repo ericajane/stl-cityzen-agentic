@@ -1,6 +1,6 @@
 # Routing and Tool Grant Map
 
-Last updated: 2026-12-17
+Last updated: 2026-12-20 (decision-013: server-side ceiling enforcement)
 
 Reference map for the map-view-feature orchestration workflow: who the
 orchestrator invokes, in what order, with what tools. Source of truth for
@@ -72,15 +72,126 @@ The `coursetools` server's real tool names are `file_read`, `file_write`,
 | Role | Granted | Explicitly denied |
 |---|---|---|
 | orchestrator | `Agent`, `mcp__coursetools__file_read`, `mcp__coursetools__file_write` | `codebase_search`, `shell`, `test_runner`, `task_tracker`, `web_search` |
-| planner | `file_read`, `codebase_search` | `file_write`, `shell`, `test_runner`, `task_tracker`, `web_search` |
+| planner | `file_read`, `codebase_search`, `mcp__retrieval__retrieve` | `file_write`, `shell`, `test_runner`, `task_tracker`, `web_search`, all `mcp__storage__*` |
 | implementer | `file_read`, `file_write`, `codebase_search`, plus `mcp__storage__read_entry`/`list_entries`/`write_entry`/`update_entry`, `mcp__retrieval__retrieve` | `shell`, `test_runner`, `task_tracker`, `mcp__storage__delete_entry` |
-| reviewer | `file_read`, `codebase_search` | `file_write`, `shell`, `test_runner`, `task_tracker`, `web_search` |
-| **tester** | **`file_read`, `test_runner`** | **`file_write`, `codebase_search`, `shell`, `task_tracker`, `web_search`** |
-| project-manager | `task_tracker` | `file_read`, `file_write`, `codebase_search`, `shell`, `test_runner`, `web_search` |
-| **researcher** | **`web_search`** | **`file_read`, `file_write`, `codebase_search`, `shell`, `test_runner`, `task_tracker`** |
+| reviewer | `file_read`, `codebase_search`, `mcp__retrieval__retrieve` | `file_write`, `shell`, `test_runner`, `task_tracker`, `web_search`, all `mcp__storage__*` |
+| **tester** | **`file_read`, `test_runner`** | **`file_write`, `codebase_search`, `shell`, `task_tracker`, `web_search`, all `mcp__storage__*`/`mcp__retrieval__*`** |
+| project-manager | `task_tracker` | `file_read`, `file_write`, `codebase_search`, `shell`, `test_runner`, `web_search`, all `mcp__storage__*`/`mcp__retrieval__*` |
+| **researcher** | **`web_search`** | **`file_read`, `file_write`, `codebase_search`, `shell`, `test_runner`, `task_tracker`, all `mcp__storage__*`/`mcp__retrieval__*`** |
 
 `shell` is granted to no role (`mcp/roles.allowlist.json` lists an empty
 allow-list for it workspace-wide).
+
+## Storage and retrieval access (per role)
+
+Added per decision-012, after a review of every role's bounded
+responsibility against the `storage` and `retrieval` MCP servers
+(`mcp/storage/SCHEMA.md`, `mcp/retrieval/SCHEMA.md`). No role is granted both
+servers' full operation set by default — each grant below is scoped to what
+that role's responsibility actually requires, and a blank "Storage ops"
+column means the role gets none.
+
+| Role | Storage ops | Retrieval (`retrieve`) | Classification ceiling | Why |
+|---|---|---|---|---|
+| orchestrator | none | none | n/a | Routes and assembles; never reads code or corpora directly, so neither server applies. |
+| planner | none | **Yes** — retrieves permitted prior lessons before proposing a plan | `internal` | Needs to check the `proj-lessons` corpus for relevant past decisions/gotchas before planning, but never records anything and has no live per-run entries to read — storage access would be unused capability. |
+| implementer | `read_entry`, `list_entries`, `write_entry`, `update_entry` (no `delete_entry`) | **Yes** — consults the corpus for format/decision/gotcha lookups while coding | `internal` | Writes `"decision"` entries for choices made and `"lesson"` entries for what was learned, and may revise either; needs the corpus to confirm prior conventions before implementing. No delete — records must not be removed. |
+| reviewer | none | **Yes** — retrieves relevant standards or prior lessons while evaluating | `internal` | Needs the corpus to check the implementer's change against known standards/gotchas, but makes no storage records of its own — it proposes, it doesn't persist. |
+| tester | none | none | n/a | Runs tests against files it's handed; no bounded responsibility touches either server. |
+| project-manager | none | none | n/a | Updates the ticket tracker only; has no reason to read or write either server. |
+| researcher | none | none | n/a | Answers one external web-research question; out of scope for both servers by design. |
+
+Three responsibilities were assigned deliberately to name a single owner for
+each, rather than leaving them ambiguous across roles:
+
+- **Retrieve permitted prior lessons before deciding how the work should
+  proceed** → Planner, at the start of its one pass.
+- **Record a new lesson learned during the work** → Implementer, the only
+  role that creates or modifies code, via a `"lesson"`-typed `write_entry`
+  alongside its existing `"decision"` entries.
+- **Retrieve relevant standards or prior lessons while evaluating the
+  result** → Reviewer, while producing its review report.
+
+### Ceiling enforcement: now server-verified (decision-013)
+
+Every role above with `retrieve` access is pinned to `classification_ceiling:
+"internal"` via a `retrieval: ceiling: internal` field in that role's own
+frontmatter (`.claude/agents/planner.md`, `reviewer.md`, `implementer.md`).
+As of decision-013, this is backed by a real server-side check, not only a
+declared convention: `mcp/retrieval/server.py`'s `retrieve` tool now requires
+a `calling_role` argument and computes
+`effective_ceiling = min(classification_ceiling, ROLE_CEILINGS[calling_role])`
+via `resolve_ceiling()`, where `ROLE_CEILINGS` is loaded from
+`mcp/retrieval/roles.allowlist.json` — the same allow-list pattern
+`mcp/coursetools_server.py` already used for its own tools
+(`mcp/roles.allowlist.json`), applied here to a ceiling instead of a binary
+allow/deny. A role that requests a higher ceiling than it's allowed is
+silently clamped back down inside the server itself; this holds regardless
+of what that role's own instructions say, and regardless of whether the
+role's frontmatter is correctly set. A `calling_role` missing from the
+allow-list defaults to the most restrictive ceiling (`public`) rather than
+full access.
+
+This closes the specific gap named in the original version of this section:
+previously, `classification_ceiling` was a caller-supplied argument the
+server trusted outright, the same shape of gap decision-010 named for the
+orchestrator's verified-fact channel. That channel remains
+instruction-enforced only (an out-of-scope `file_write` by the implementer is
+still only caught by convention, not blocked). Ceiling enforcement for
+`retrieve` no longer has that shape.
+
+What else is independently enforced, regardless of what a role's
+instructions say: whether a role may call `retrieve` or any
+`mcp__storage__*` tool *at all*. That is gated by Claude Code's own
+`tools`/`disallowedTools` frontmatter mechanism — the same mechanism that
+already keeps `shell` unreachable by any role.
+
+### Write-operation enforcement: now server-verified (decision-018)
+
+Decision-013 deliberately scoped a storage-side fix out of its own pass:
+storage has no classification-ceiling concept to clamp, so the only
+analogous control it could gain was "a `coursetools`-style per-operation
+allow/deny" — left as a named, out-of-scope gap at the time. Decision-018
+closes that gap: `mcp/storage/server.py`'s `write_entry`, `update_entry`, and
+`delete_entry` now each require a non-empty `calling_role` (no default) and
+call a new `authorize(operation, calling_role)` before touching the
+database, checking the role against that operation's entry in
+`mcp/storage/roles.allowlist.json`:
+
+```json
+{
+  "write_entry": ["implementer"],
+  "update_entry": ["implementer"],
+  "delete_entry": []
+}
+```
+
+This is the same allow-list shape `mcp/coursetools_server.py` already uses
+for its own tools (`mcp/roles.allowlist.json`), applied here to storage's
+three write-class operations instead of a binary per-tool gate. An
+unauthorized or missing-role call now fails with a `PermissionError` before
+any row is read or written, and before an audit line is appended — this is
+why `b80190b6-4778-4bcd-894a-e5fd5396d70a` (a `proj-lessons` entry logged
+with `calling_role: "unknown"`, found while checking memory persistence)
+could happen before this fix and cannot happen the same way after it:
+`calling_role` was previously optional audit-only metadata defaulting to
+`"unknown"`, now it's a required, server-checked gate.
+
+`read_entry` and `list_entries` are unchanged — they take no `calling_role`
+and remain gated only by Claude Code's `tools`/`disallowedTools` mechanism,
+same as before. `delete_entry`'s allow-list is empty, matching every current
+role's actual grant (no `.claude/agents/*.md` grants `delete_entry`), so the
+tool is server-side unreachable by any role today, not just
+convention-denied.
+
+Same caveat as decision-013's `calling_role` for `retrieve`: this is still a
+caller-supplied string, not an authenticated identity. The fix stops a
+missing or unlisted role from silently succeeding; it does not stop a caller
+from passing `calling_role: "implementer"` when it isn't actually running as
+the implementer. Closing that would need the calling role established by
+something the caller can't choose for itself — e.g. a credential issued when
+each subagent is spawned and checked server-side — which is a materially
+larger change than this decision makes.
 
 ## Verified-fact channel (orchestrator)
 

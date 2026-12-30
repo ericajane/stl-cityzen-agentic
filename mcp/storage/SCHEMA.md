@@ -11,6 +11,36 @@ Runtime files:
 
 The server exposes five named operations. It does **not** expose raw SQL.
 
+## Role enforcement
+
+`write_entry`, `update_entry`, and `delete_entry` each require a non-empty
+`calling_role` argument (no default) and check it against that operation's
+entry in `mcp/storage/roles.allowlist.json` (override: `STORAGE_ROLE_ALLOWLIST`):
+
+```json
+{
+  "write_entry": ["implementer"],
+  "update_entry": ["implementer"],
+  "delete_entry": []
+}
+```
+
+A call whose `calling_role` is missing, empty, or not on that operation's
+list is rejected with a `PermissionError` before any database access —
+`delete_entry`'s list is empty, so no role currently passes. This mirrors
+`mcp/coursetools_server.py`'s `authorize()`/`mcp/roles.allowlist.json` pattern
+and `mcp/retrieval/server.py`'s `resolve_ceiling()` (decision-013), applied
+here as a per-operation allow/deny instead of a ceiling clamp.
+
+As with `retrieve`'s `calling_role`, this is still a caller-supplied string,
+not an authenticated identity — it stops a missing or unlisted role from
+silently succeeding (e.g. the pre-fix default of `"unknown"`), not a
+deliberate spoof of a listed role's name by whatever is making the call.
+
+`read_entry` and `list_entries` take no `calling_role` and are not
+authorized at the server; whether a caller can reach them at all is gated
+only by Claude Code's `tools`/`disallowedTools` frontmatter, same as before.
+
 ## Classification rules
 
 Allowed classification vocabulary:
@@ -56,10 +86,11 @@ Parameters:
 - `title` (`str`, required): short human-readable title.
 - `content` (`str`, required): full entry text.
 - `classification` (`str`, required): one of `public`, `internal`, `confidential`, `secret`; this server rejects `confidential` and `secret` writes.
-- `calling_role` (`str`, optional): role name supplied by the caller; defaults to `unknown`.
+- `calling_role` (`str`, required): role name supplied by the caller; must be on `write_entry`'s allow-list in `mcp/storage/roles.allowlist.json`.
 
 Validation:
 
+- `calling_role` must be non-empty and on `write_entry`'s allow-list, checked first — an unauthorized call never reaches the validation below.
 - `project_id` must match `^[A-Za-z0-9-]+$`.
 - `entry_type`, `title`, and `content` must be non-empty strings.
 - `classification` must be one of the four allowed values.
@@ -162,10 +193,11 @@ Parameters:
 - `project_id` (`str`, required)
 - `entry_id` (`str`, required)
 - `content` (`str`, required)
-- `calling_role` (`str`, optional): defaults to `unknown`.
+- `calling_role` (`str`, required): must be on `update_entry`'s allow-list in `mcp/storage/roles.allowlist.json`.
 
 Validation:
 
+- `calling_role` must be non-empty and on `update_entry`'s allow-list, checked first.
 - `project_id` must match `^[A-Za-z0-9-]+$`.
 - The entry must exist, belong to the project, and not be soft-deleted.
 - `content` must be non-empty.
@@ -188,10 +220,11 @@ Parameters:
 
 - `project_id` (`str`, required)
 - `entry_id` (`str`, required)
-- `calling_role` (`str`, optional): defaults to `unknown`.
+- `calling_role` (`str`, required): must be on `delete_entry`'s allow-list in `mcp/storage/roles.allowlist.json` — empty by default, so no role currently passes.
 
 Validation:
 
+- `calling_role` must be non-empty and on `delete_entry`'s allow-list, checked first.
 - `project_id` must match `^[A-Za-z0-9-]+$`.
 - The entry must exist, belong to the project, and not already be soft-deleted.
 
@@ -210,4 +243,10 @@ Audit:
 - Raw query access is intentionally absent.
 - `list_entries` is intentionally metadata-only.
 - Deletes are soft deletes so record history and audit evidence survive.
-- The server records `calling_role` supplied by the caller. The orchestrator or harness should ensure every subagent passes its role name.
+- The server requires and checks `calling_role` for every write-class
+  operation against `mcp/storage/roles.allowlist.json` (see "Role
+  enforcement" above) — it no longer only records whatever the caller
+  supplied. The orchestrator or harness should still ensure every subagent
+  passes its real role name; the allow-list rejects unlisted/missing roles,
+  but it cannot detect a caller that passes a listed role's name that isn't
+  actually its own.

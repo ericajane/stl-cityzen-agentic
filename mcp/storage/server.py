@@ -21,6 +21,28 @@ ALLOWED_CLASSIFICATIONS = {"public", "internal", "confidential", "secret"}
 WRITE_CLASSIFICATIONS = {"public", "internal"}
 PROJECT_ID_PATTERN = re.compile(r"^[A-Za-z0-9-]+$")
 
+# Per-operation role allow-list for write-class operations, mirroring
+# mcp/coursetools_server.py's authorize()/mcp/roles.allowlist.json pattern
+# (decision-013 scoped this out of the retrieval ceiling fix as "a different
+# kind of control"; this is that control, applied here).
+ROLE_ALLOWLIST_PATH = Path(
+    os.getenv("STORAGE_ROLE_ALLOWLIST", str(Path(__file__).parent / "roles.allowlist.json"))
+)
+DEFAULT_ROLE_ALLOWLIST: dict[str, list[str]] = {
+    "write_entry": ["implementer"],
+    "update_entry": ["implementer"],
+    "delete_entry": [],
+}
+
+
+def load_role_allowlist() -> dict[str, list[str]]:
+    if ROLE_ALLOWLIST_PATH.exists():
+        return json.loads(ROLE_ALLOWLIST_PATH.read_text(encoding="utf-8"))
+    return DEFAULT_ROLE_ALLOWLIST
+
+
+ROLE_ALLOWLIST = load_role_allowlist()
+
 mcp = FastMCP("storage")
 
 
@@ -81,6 +103,24 @@ def audit(
         f.write(json.dumps(record, sort_keys=True) + "\n")
 
 
+def authorize(operation: str, calling_role: str) -> None:
+    """Reject the call unless calling_role is on this operation's allow-list.
+
+    calling_role is still a caller-supplied string, not an authenticated
+    identity (same caveat as decision-013's resolve_ceiling for retrieval) —
+    this stops an unlisted or missing role from silently succeeding, not a
+    deliberate spoof of a listed role's name.
+    """
+    if not isinstance(calling_role, str) or not calling_role.strip():
+        raise ValueError("calling_role must be a non-empty string")
+    allowed_roles = ROLE_ALLOWLIST.get(operation, [])
+    if calling_role not in allowed_roles:
+        raise PermissionError(
+            f"Authorization error: role '{calling_role}' is not on the allow-list "
+            f"for {operation}. Allowed roles: {allowed_roles or 'none'}."
+        )
+
+
 def validate_project_id(project_id: str) -> None:
     if not PROJECT_ID_PATTERN.match(project_id or ""):
         raise ValueError("project_id must contain only letters, numbers, and hyphens")
@@ -116,9 +156,11 @@ def write_entry(
     title: str,
     content: str,
     classification: str,
-    calling_role: str = "unknown",
+    calling_role: str,
 ) -> dict:
-    """Write a new entry to the store. Requires a valid classification tag."""
+    """Write a new entry to the store. Requires a valid classification tag
+    and a calling_role on write_entry's allow-list (mcp/storage/roles.allowlist.json)."""
+    authorize("write_entry", calling_role)
     validate_project_id(project_id)
     validate_nonempty(entry_type, "entry_type")
     validate_nonempty(title, "title")
@@ -192,9 +234,11 @@ def update_entry(
     project_id: str,
     entry_id: str,
     content: str,
-    calling_role: str = "unknown",
+    calling_role: str,
 ) -> dict:
-    """Update the content of an existing entry. Classification is preserved."""
+    """Update the content of an existing entry. Classification is preserved.
+    Requires a calling_role on update_entry's allow-list (mcp/storage/roles.allowlist.json)."""
+    authorize("update_entry", calling_role)
     validate_project_id(project_id)
     validate_nonempty(entry_id, "entry_id")
     validate_nonempty(content, "content")
@@ -223,9 +267,12 @@ def update_entry(
 def delete_entry(
     project_id: str,
     entry_id: str,
-    calling_role: str = "unknown",
+    calling_role: str,
 ) -> dict:
-    """Soft-delete an entry. Marks deleted; does not remove backend evidence."""
+    """Soft-delete an entry. Marks deleted; does not remove backend evidence.
+    Requires a calling_role on delete_entry's allow-list (mcp/storage/roles.allowlist.json);
+    that list is empty by default, so no role currently passes."""
+    authorize("delete_entry", calling_role)
     validate_project_id(project_id)
     validate_nonempty(entry_id, "entry_id")
 

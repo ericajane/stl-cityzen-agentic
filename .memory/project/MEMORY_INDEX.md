@@ -1,6 +1,6 @@
 # Project Memory Index
 
-Last updated: 2026-12-17
+Last updated: 2026-12-29
 
 ## Active entries
 
@@ -36,6 +36,48 @@ Last updated: 2026-12-17
 
 - `decisions/decision-011.md` — Records two review fixes: approval gates made explicit in the diagram/routing map (not just orchestrator prose), and the planner/implementer contract fixed so the implementer consumes the Markdown plan directly instead of fetching a never-written stored entry. Recorded 2026-12-17.
  Review by 2027-03-17.
+
+- `decisions/decision-012.md` — Records a per-role storage/retrieval access review: Planner gains retrieval-only access (ceiling internal) to retrieve prior lessons before planning; Implementer gains a `"lesson"` entry type alongside its existing `"decision"` entries; Reviewer gains retrieval-only access to check standards/lessons while evaluating. Tester/PM/orchestrator/researcher keep none. Notes that ceiling enforcement is a declared convention, not a server-verified control. Recorded 2026-12-20.
+ Review by 2027-03-20.
+
+- `decisions/decision-013.md` — Records closing decision-012's ceiling-enforcement gap: `mcp/retrieval/server.py`'s `retrieve` now requires `calling_role` and clamps `classification_ceiling` to that role's max via `mcp/retrieval/roles.allowlist.json`, mirroring `coursetools`'s own role allow-list. Notes `calling_role` is caller-supplied text, not an authenticated identity — spoofable in principle. Recorded 2026-12-20.
+ Review by 2027-03-20.
+
+- `decisions/decision-014.md` — Records that the orchestrator's two human-in-the-loop checkpoints (plan approval, ticket-update confirmation) are satisfied only via the orchestrator reading `docs/3.1/verified-results/<TICKET-ID>-{plan,pm}-approval.md` itself, extending decision-010's verified-fact channel to checkpoints; no checkpoint is satisfied by relayed message text. Recorded 2026-12-22.
+ Review by 2027-03-22.
+
+- `decisions/decision-015.md` — Records generalizing the orchestrator's
+ scope beyond the Map View PRD: added `docs/3.1/prd-data-1.md` for DATA-1 and
+ an explicit ticket-to-PRD mapping (with a documented fallback) in
+ `orchestrator.md`, since `docs/3.1/prd.md` lists DATA-1 as a non-goal.
+ Recorded 2026-12-23.
+ Review by 2027-03-23.
+
+- `decisions/decision-016.md` — Records DATA-1's problem-code storage format
+ decision (resolves PRD open question 2): CSV text codes are the primary
+ format going forward; `CsbSyncService.enrichRecord()` resolves Open311
+ numeric codes to their CSV equivalent by `plain_english_name`, keeping and
+ logging unmatched numeric codes rather than dropping them. Recorded
+ 2026-12-23.
+ Review by 2027-03-23.
+
+- `decisions/decision-017.md` — Records DATA-1's ward-shapefile-fixture
+ approach: no real ward boundary shapefile exists yet (source/license still
+ unconfirmed, PRD open question 1 NOT resolved); `WardLookupService` was
+ built and unit-tested against a synthetic fixture
+ (`apps/backend/src/wards/test-fixtures/`), with `data/wards/` left empty and
+ `WARDS_DIR` fully config-ready for the real file with zero code changes.
+ Recorded 2026-12-23.
+ Review by 2027-03-23.
+
+- `decisions/decision-018.md` — Records server-side role-to-operation
+ enforcement for storage writes: `write_entry`/`update_entry`/`delete_entry`
+ now require a non-empty `calling_role` and check it against
+ `mcp/storage/roles.allowlist.json` via a new `authorize()` function,
+ closing the gap decision-013 scoped out of its own retrieval-ceiling fix.
+ Prompted by finding a `calling_role: "unknown"` entry in `proj-lessons`
+ while checking memory persistence. Recorded 2026-12-29.
+ Review by 2027-03-29.
 
 - `../knowledge/coding-standards.md` — Coding standards
  for this project. Human-maintained, read-only.

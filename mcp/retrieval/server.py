@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import sqlite3
@@ -23,7 +24,29 @@ PROJECT_ID_PATTERN = re.compile(r"^[A-Za-z0-9-]+$")
 # Ordered from least to most sensitive. A value's index is its sensitivity rank.
 CLASSIFICATION_ORDER = ["public", "internal", "confidential", "secret"]
 FALLBACK_CLASSIFICATION = "secret"
+MOST_RESTRICTIVE_CEILING = "public"
 SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
+
+# Role -> maximum classification_ceiling that role may ever be granted, regardless
+# of what it requests. Mirrors mcp/coursetools_server.py's authorize()/
+# roles.allowlist.json pattern, applied to ceilings instead of a binary allow/deny.
+ROLE_CEILINGS_PATH = Path(
+    os.getenv("RETRIEVAL_ROLE_CEILINGS", str(Path(__file__).parent / "roles.allowlist.json"))
+)
+DEFAULT_ROLE_CEILINGS: dict[str, str] = {
+    "planner": "internal",
+    "implementer": "internal",
+    "reviewer": "internal",
+}
+
+
+def load_role_ceilings() -> dict[str, str]:
+    if ROLE_CEILINGS_PATH.exists():
+        return json.loads(ROLE_CEILINGS_PATH.read_text(encoding="utf-8"))
+    return DEFAULT_ROLE_CEILINGS
+
+
+ROLE_CEILINGS = load_role_ceilings()
 
 mcp = FastMCP("retrieval")
 
@@ -45,6 +68,36 @@ def validate_ceiling(classification_ceiling: str) -> None:
         raise ValueError(
             f"classification_ceiling must be one of {CLASSIFICATION_ORDER}"
         )
+
+
+def resolve_ceiling(calling_role: str, requested_ceiling: str) -> str:
+    """Pin the effective ceiling to the lesser of what was requested and what
+    calling_role is allowed, per ROLE_CEILINGS. A role cannot widen its own
+    access by requesting a higher classification_ceiling than it is allowed."""
+    if not isinstance(calling_role, str) or not calling_role.strip():
+        raise ValueError("calling_role must be a non-empty string")
+
+    role_max = ROLE_CEILINGS.get(calling_role)
+    if role_max is None:
+        print(
+            f"WARNING: calling_role '{calling_role}' has no entry in "
+            f"{ROLE_CEILINGS_PATH.name}; defaulting to the most restrictive "
+            f"ceiling ('{MOST_RESTRICTIVE_CEILING}'). Add this role to "
+            f"{ROLE_CEILINGS_PATH} if it should have retrieval access.",
+            flush=True,
+        )
+        role_max = MOST_RESTRICTIVE_CEILING
+
+    effective_rank = min(rank(requested_ceiling), rank(role_max))
+    effective = CLASSIFICATION_ORDER[effective_rank]
+    if effective != requested_ceiling:
+        print(
+            f"INFO: calling_role '{calling_role}' requested ceiling "
+            f"'{requested_ceiling}'; pinned down to '{effective}' "
+            f"(role max: '{role_max}').",
+            flush=True,
+        )
+    return effective
 
 
 def validate_metadata_filters(filters: dict) -> None:
@@ -267,11 +320,18 @@ def keyword_search(
 def retrieve(
     query: str,
     project_id: str,
+    calling_role: str,
     top_k: int = 3,
     classification_ceiling: str = DEFAULT_CEILING,
     metadata_filters: dict | None = None,
 ) -> list[dict]:
-    """Search the reference corpus by meaning within project and classification bounds."""
+    """Search the reference corpus by meaning within project and classification bounds.
+
+    calling_role is required and is checked against ROLE_CEILINGS
+    (mcp/retrieval/roles.allowlist.json): the effective ceiling is the lesser
+    of classification_ceiling and that role's allowed maximum, so a role
+    cannot widen its own access by passing a higher classification_ceiling.
+    """
     if not isinstance(query, str) or not query.strip():
         raise ValueError("query must be a non-empty string")
     validate_project_id(project_id)
@@ -281,7 +341,8 @@ def retrieve(
 
     filters = metadata_filters or {}
     validate_metadata_filters(filters)
-    ceiling_rank = rank(classification_ceiling)
+    effective_ceiling = resolve_ceiling(calling_role, classification_ceiling)
+    ceiling_rank = rank(effective_ceiling)
     pool_size = max(top_k * 5, 20)
     query_vector = sqlite_vec.serialize_float32(embed(query))
 
