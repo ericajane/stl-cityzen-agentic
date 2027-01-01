@@ -1,6 +1,6 @@
 # Project Memory Index
 
-Last updated: 2026-12-29
+Last updated: 2026-12-31
 
 ## Active entries
 
@@ -78,6 +78,50 @@ Last updated: 2026-12-29
  Prompted by finding a `calling_role: "unknown"` entry in `proj-lessons`
  while checking memory persistence. Recorded 2026-12-29.
  Review by 2027-03-29.
+
+- `decisions/decision-019.md` — Reverses a post-hoc `Kind` reclassification
+ in the retrieval ground-truth suite (Q1/Q2/Q3/Q6/Q7/Q8 were pre-registered
+ `precision`, then relabeled `keyword` after failing, in the same commit
+ that reported results). Restores the original criterion; six cases now
+ score FAIL with real measured scores (all below 0.65, correct doc still
+ top-ranked); honest suite pass rate is 4/10 (40%), below the 80% gate.
+ Prompted by assignment feedback asking for pre-evaluation criteria and no
+ post-hoc reclassification. Recorded 2026-12-30. Review by 2027-03-30.
+
+- `decisions/decision-020.md` — Adds Q11, a pre-registered `relevance`-kind
+ near-miss test to the retrieval ground truth: promotes the real
+ `proj-lessons` storage entry `e2ab3cca` into `.memory/reference/` as
+ `lesson-geo-lookup-coordinate-repair-checklist.md` to compete against the
+ existing `lesson-bad-coordinate-repair-policy.md` (both eligible under
+ identical filters). Query/expected-outcome/criterion declared before
+ running; passed on first run. Recorded 2026-12-30. Review by 2027-03-30.
+
+- `decisions/decision-021.md` — Records MAP-6's ward-filter policy: flag,
+ don't hide. The ward filter stays visible and usable for every month; a
+ persistent, non-blocking note (gated by the named constant
+ `WARD_DATA_GAP_START = { year: 2026, month: 3 }`) appears near the filter
+ bar for months on or after the cutoff, per decision-017's unresolved open
+ item and PRD §7's "surfaced, not silently wrong" requirement. Group and
+ problem-code filters get no equivalent note since DATA-1/decision-016
+ already resolved those gaps. Recorded 2026-12-30. Review by 2027-03-30.
+
+- `decisions/decision-023.md` — Names the `task_tracker` simulation gap
+ (returns a canned string, never writes `docs/tickets.md`) as the same
+ class of problem `lesson-simulated-test-runner-gate.md` already documented
+ for the Tester/`test_runner`, just never previously named for the Project
+ Manager. `docs/tickets.md` MAP-6 row/section manually corrected to Done as
+ part of this decision (task_tracker's own report did not do this).
+ Recorded 2026-12-31. Review by 2027-03-31.
+
+ Note (not a separate decision): the storage entry
+ `670a5ac4-0f17-4045-90e4-7d20d6fd4fc7` (project_id `map-view`) titles
+ itself "decision-022" but no `.memory/project/decisions/decision-022.md`
+ file was ever created and it is not indexed here — a numbering collision
+ between the file-based decision ledger and the separate `write_entry`
+ `entry_type: "decision"` records in storage.db, which share a naming
+ convention but are not the same system. Flagging so a future real
+ `decision-022.md` isn't created without noticing the number already
+ appears elsewhere.
 
 - `../knowledge/coding-standards.md` — Coding standards
  for this project. Human-maintained, read-only.

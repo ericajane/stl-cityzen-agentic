@@ -1,6 +1,143 @@
 <div class="bg-white rounded-xl shadow p-6 space-y-4">
   <h2 class="text-lg font-semibold text-gray-800">CSB Requests Map</h2>
 
+  <!-- Filter bar -->
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4" data-testid="map-filter-bar">
+    <div>
+      <label class="block text-sm font-medium text-gray-700 mb-1">Year</label>
+      <select
+        [(ngModel)]="selectedParams.year"
+        name="year"
+        data-testid="filter-year"
+        (ngModelChange)="onFilterChange()"
+        class="w-full rounded-md border-gray-300 shadow-sm focus:border-stl-blue focus:ring-stl-blue text-sm"
+      >
+        @for (y of filters.years; track y) {
+          <option [ngValue]="y">{{ y }}</option>
+        }
+      </select>
+    </div>
+
+    <div>
+      <label class="block text-sm font-medium text-gray-700 mb-1">Month</label>
+      <select
+        [(ngModel)]="selectedParams.month"
+        name="month"
+        data-testid="filter-month"
+        (ngModelChange)="onFilterChange()"
+        class="w-full rounded-md border-gray-300 shadow-sm focus:border-stl-blue focus:ring-stl-blue text-sm"
+      >
+        @for (m of months; track m.value) {
+          <option [ngValue]="m.value">{{ m.label }}</option>
+        }
+      </select>
+    </div>
+
+    <div>
+      <label class="block text-sm font-medium text-gray-700 mb-1">Ward</label>
+      <select
+        [(ngModel)]="selectedParams.ward"
+        name="ward"
+        data-testid="filter-ward"
+        (ngModelChange)="onFilterChange()"
+        class="w-full rounded-md border-gray-300 shadow-sm focus:border-stl-blue focus:ring-stl-blue text-sm"
+      >
+        <option value="">All</option>
+        @for (w of filters.wards; track w) {
+          <option [value]="w">{{ w }}</option>
+        }
+      </select>
+    </div>
+
+    <div>
+      <label class="block text-sm font-medium text-gray-700 mb-1">Neighborhood</label>
+      <select
+        [(ngModel)]="selectedParams.neighborhood"
+        name="neighborhood"
+        data-testid="filter-neighborhood"
+        (ngModelChange)="onFilterChange()"
+        class="w-full rounded-md border-gray-300 shadow-sm focus:border-stl-blue focus:ring-stl-blue text-sm"
+      >
+        <option value="">All</option>
+        @for (n of filters.neighborhoods; track n) {
+          <option [value]="n">{{ n }}</option>
+        }
+      </select>
+    </div>
+
+    <div>
+      <label class="block text-sm font-medium text-gray-700 mb-1">Status</label>
+      <select
+        [(ngModel)]="selectedParams.status"
+        name="status"
+        data-testid="filter-status"
+        (ngModelChange)="onFilterChange()"
+        class="w-full rounded-md border-gray-300 shadow-sm focus:border-stl-blue focus:ring-stl-blue text-sm"
+      >
+        <option value="">All</option>
+        @for (s of filters.statuses; track s) {
+          <option [value]="s">{{ s }}</option>
+        }
+      </select>
+    </div>
+
+    <div>
+      <label class="block text-sm font-medium text-gray-700 mb-1">Group</label>
+      <select
+        [(ngModel)]="selectedParams.group"
+        name="group"
+        data-testid="filter-group"
+        (ngModelChange)="onFilterChange()"
+        class="w-full rounded-md border-gray-300 shadow-sm focus:border-stl-blue focus:ring-stl-blue text-sm"
+      >
+        <option value="">All</option>
+        @for (g of filters.groups; track g) {
+          <option [value]="g">{{ g }}</option>
+        }
+      </select>
+    </div>
+
+    <div>
+      <label class="block text-sm font-medium text-gray-700 mb-1">Problem code</label>
+      <select
+        [(ngModel)]="selectedParams.problemCode"
+        name="problemCode"
+        data-testid="filter-problem-code"
+        (ngModelChange)="onFilterChange()"
+        class="w-full rounded-md border-gray-300 shadow-sm focus:border-stl-blue focus:ring-stl-blue text-sm"
+      >
+        <option value="">All</option>
+        @for (p of filters.problemCodes; track p) {
+          <option [value]="p">{{ p }}</option>
+        }
+      </select>
+    </div>
+  </div>
+
+  <!--
+    Ward data gap note (decision-021): flagged, not hidden. The ward filter
+    above stays visible and usable for every month; this note only appears
+    when the selected month falls on or after WARD_DATA_GAP_START, so users
+    aren't silently given an incomplete result (PRD §7).
+  -->
+  @if (isWardGapSelected()) {
+    <p
+      class="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-md px-3 py-2"
+      data-testid="ward-data-gap-note"
+    >
+      Ward data is unavailable for requests from March 2026 onward until a
+      ward boundary map is in place. Filtering by ward only reliably covers
+      requests before March 2026.
+    </p>
+  }
+
+  <!-- Summary line: shown only once a response has arrived (not during loading). -->
+  @if (requestCount !== null && (state() === 'ready' || state() === 'empty')) {
+    <p class="text-sm text-gray-600" data-testid="map-summary">
+      Showing {{ monthLabelFor(selectedParams.month) }} {{ selectedParams.year }} · {{ requestCount }} requests
+    </p>
+  }
+
   <div class="relative">
     <!-- The map container is always in the DOM; Leaflet needs it for the map's lifetime. -->
     <div
@@ -21,7 +158,7 @@
       @if (state() === 'loading') {
         Loading...
       } @else if (state() === 'empty') {
-        No requests with locations for this month
+        {{ emptyStateMessage() }}
       }
     </div>
 
@@ -40,7 +177,7 @@
         data-testid="map-error"
       >
         <p class="text-sm text-red-600">
-          Unable to load map points for the current month. Please try again later.
+          Unable to load map points for the selected filters. Please try again later.
         </p>
       </div>
     } @else if (state() === 'empty') {
@@ -50,7 +187,7 @@
         data-testid="map-empty"
       >
         <p class="text-sm text-gray-600 bg-white/90 rounded-md px-3 py-2 shadow">
-          No requests with locations for this month
+          {{ emptyStateMessage() }}
         </p>
       </div>
     }

@@ -1,0 +1,3 @@
+MAP-6 ticket update approved by Erica Knaup on 2026-12-31.
+Approve marking MAP-6 done on branch `feature/map-7-app-shell-tab`: plan as approved, reviewer verdict (approve, minor notes: 2 medium, 3 low, none blocking), and the verified 171/171 test pass + successful build after one real loop-back (docs/3.1/verified-results/MAP-6-test-run.md, Run 2; Run 1 found and the implementer fixed a real initial-load/debounce bug).
+Caveat carried into the ticket update: the known project_id inconsistency across this ticket's storage entries (stl-cityzen-agentic / map-view / proj-map-view, same file) is a recorded finding, not something fixed as part of this ticket — the durable fix belongs in orchestrator.md's handoff-brief template, tracked separately from MAP-6's own completion.
