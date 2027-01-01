@@ -17,7 +17,7 @@ CSV column repair tool (PR #8), Nx Cloud removal (PR #9).
 | MAP-3  | Leaflet setup and tile configuration          | Frontend | —            | Done   |
 | MAP-4  | `getMapPoints()` in the frontend service      | Frontend | —            | Done   |
 | MAP-5  | `MapViewComponent`                            | Frontend | MAP-3, MAP-4 | Done   |
-| MAP-6  | Map filters                                   | Frontend | MAP-5        | To do  |
+| MAP-6  | Map filters                                   | Frontend | MAP-5        | Done   |
 | MAP-7  | Map tab in the app shell                      | Frontend | MAP-5        | Done   |
 | MAP-8  | Map view verification and documentation       | Both     | MAP-3 – 7    | To do  |
 | DATA-1 | Ward, group and problem code for API data     | Backend  | —            | Done   |
@@ -169,7 +169,7 @@ layout (`.component.ts`, `.component.html`, `.component.spec.ts`):
 
 ## MAP-6 — Map filters
 
-**Status:** To do · **Area:** Frontend · **Depends on:** MAP-5
+**Status:** Done · **Area:** Frontend · **Depends on:** MAP-5
 
 ### Why
 Users need to choose which month and which kinds of requests appear on the map.

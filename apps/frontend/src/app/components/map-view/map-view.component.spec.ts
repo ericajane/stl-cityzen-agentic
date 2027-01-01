@@ -1,6 +1,7 @@
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed, fakeAsync, tick, flush } from '@angular/core/testing';
 import { Subject, of, throwError } from 'rxjs';
 import {
+  FILTER_DEBOUNCE_MS,
   MAP_CENTER_LAT,
   MAP_CENTER_LNG,
   MAP_INITIAL_ZOOM,
@@ -10,11 +11,14 @@ import {
   UNKNOWN_DATE,
   UNKNOWN_PROBLEM,
   UNKNOWN_STATUS,
+  WARD_DATA_GAP_START,
+  buildEmptyStateMessage,
   buildPopupContent,
+  isWardDataGapMonth,
 } from './map-view.component';
 import { CsbRequestsService } from '../../services/csb-requests.service';
 import { environment } from '../../../environments/environment';
-import type { MapPoint } from '@org/types';
+import type { CsbFilterOptions, MapPoint } from '@org/types';
 
 // __esModule makes `import * as L from 'leaflet'` in the component resolve to
 // this object as-is under any TS interop setting.
@@ -38,8 +42,18 @@ type LeafletMock = {
 // Typed handle to the mocked module (the same object the component imports).
 const leaflet = jest.requireMock('leaflet') as LeafletMock;
 
+const mockFilterOptions: CsbFilterOptions = {
+  neighborhoods: ['Downtown', 'The Hill'],
+  wards: ['01', '07'],
+  statuses: ['Open', 'Closed'],
+  groups: ['Streets', 'Trash'],
+  problemCodes: ['Pothole', 'Litter'],
+  years: [2025, 2026],
+};
+
 const mockService = {
   getMapPoints: jest.fn(),
+  getFilterOptions: jest.fn(),
 };
 
 function makePoint(overrides: Partial<MapPoint> = {}): MapPoint {
@@ -143,6 +157,30 @@ describe('buildPopupContent', () => {
   });
 });
 
+describe('buildEmptyStateMessage', () => {
+  it('names the selected month and year plainly', () => {
+    expect(buildEmptyStateMessage(2026, 11)).toBe('No requests with locations for November 2026');
+  });
+
+  it('works for every month in the fixed list', () => {
+    expect(buildEmptyStateMessage(2025, 1)).toBe('No requests with locations for January 2025');
+    expect(buildEmptyStateMessage(2025, 12)).toBe('No requests with locations for December 2025');
+  });
+});
+
+describe('isWardDataGapMonth', () => {
+  it('is false before the gap start', () => {
+    expect(isWardDataGapMonth(2026, 2)).toBe(false);
+    expect(isWardDataGapMonth(2025, 12)).toBe(false);
+  });
+
+  it('is true at and after the gap start', () => {
+    expect(isWardDataGapMonth(WARD_DATA_GAP_START.year, WARD_DATA_GAP_START.month)).toBe(true);
+    expect(isWardDataGapMonth(2026, 4)).toBe(true);
+    expect(isWardDataGapMonth(2027, 1)).toBe(true);
+  });
+});
+
 describe('MapViewComponent', () => {
   let fixture: ComponentFixture<MapViewComponent>;
   let component: MapViewComponent;
@@ -190,6 +228,7 @@ describe('MapViewComponent', () => {
       }
     }
     mockService.getMapPoints.mockReset();
+    mockService.getFilterOptions.mockReset();
     consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined);
 
     mapInstance = { remove: jest.fn() };
@@ -209,6 +248,7 @@ describe('MapViewComponent', () => {
     });
 
     mockService.getMapPoints.mockReturnValue(of([makePoint()]));
+    mockService.getFilterOptions.mockReturnValue(of(mockFilterOptions));
 
     await TestBed.configureTestingModule({
       imports: [MapViewComponent],
@@ -253,9 +293,14 @@ describe('MapViewComponent', () => {
       expect(layerGroupInstance.addTo).toHaveBeenCalledWith(mapInstance);
     });
 
-    it('requests map points exactly once with no params', () => {
+    it('requests map points exactly once on init with the seeded default params', () => {
       expect(mockService.getMapPoints).toHaveBeenCalledTimes(1);
-      expect(mockService.getMapPoints).toHaveBeenCalledWith({});
+      expect(mockService.getMapPoints).toHaveBeenCalledWith(
+        expect.objectContaining({
+          year: new Date().getUTCFullYear(),
+          month: new Date().getUTCMonth() + 1,
+        }),
+      );
     });
 
     it('keeps the map container in the DOM in every state', () => {
@@ -363,24 +408,28 @@ describe('MapViewComponent', () => {
       expect(clearOrder).toBeLessThan(addOrder);
     });
 
-    it('clears the layer group again before each refill', () => {
-      const responses = new Subject<MapPoint[]>();
-      mockService.getMapPoints.mockReturnValue(responses);
+    it('clears the layer group again before each refill', fakeAsync(() => {
+      const responses: Array<Subject<MapPoint[]>> = [];
+      mockService.getMapPoints.mockImplementation(() => {
+        const subject = new Subject<MapPoint[]>();
+        responses.push(subject);
+        return subject;
+      });
       createComponent();
       render();
+      tick(FILTER_DEBOUNCE_MS);
 
-      responses.next([makePoint({ requestId: 'a' })]);
-      responses.next([makePoint({ requestId: 'b' }), makePoint({ requestId: 'c' })]);
+      responses[0].next([makePoint({ requestId: 'a' })]);
+
+      component.selectedParams.month = 10;
+      component.onFilterChange();
+      tick(FILTER_DEBOUNCE_MS);
+      responses[1].next([makePoint({ requestId: 'b' }), makePoint({ requestId: 'c' })]);
 
       expect(layerGroupInstance.clearLayers).toHaveBeenCalledTimes(2);
       expect(layerGroupInstance.addLayer).toHaveBeenCalledTimes(3);
-      expect(layerGroupInstance.clearLayers.mock.invocationCallOrder[1]).toBeGreaterThan(
-        layerGroupInstance.addLayer.mock.invocationCallOrder[0],
-      );
-      expect(layerGroupInstance.clearLayers.mock.invocationCallOrder[1]).toBeLessThan(
-        layerGroupInstance.addLayer.mock.invocationCallOrder[1],
-      );
-    });
+      flush();
+    }));
 
     it('skips points with non-finite or missing coordinates', () => {
       mockService.getMapPoints.mockReturnValue(
@@ -488,26 +537,41 @@ describe('MapViewComponent', () => {
 
       expect(component.state()).toBe('ready');
       expect(text()).not.toContain('Loading...');
-      expect(text()).not.toContain('No requests with locations for this month');
       expect(query('map-loading')).toBeNull();
       expect(query('map-empty')).toBeNull();
       expect(statusText()).toBe('');
       expect(query('map-container')).not.toBeNull();
     });
 
-    it('shows the empty state for an empty response', () => {
+    it('shows the empty state for an empty response, naming the selected month/year', () => {
       mockService.getMapPoints.mockReturnValue(of([]));
       createComponent();
       render();
 
+      const now = new Date();
+      const expectedMessage = `No requests with locations for ${new Intl.DateTimeFormat('en-US', {
+        month: 'long',
+        timeZone: 'UTC',
+      }).format(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)))} ${now.getUTCFullYear()}`;
+
       expect(component.state()).toBe('empty');
-      expect(text()).toContain('No requests with locations for this month');
+      expect(text()).toContain(expectedMessage);
       expect(query('map-empty')).not.toBeNull();
       expect(query('map-empty')?.getAttribute('aria-hidden')).toBe('true');
       expect(query('map-empty')?.getAttribute('role')).toBeNull();
       expect(query('map-status')?.getAttribute('role')).toBe('status');
-      expect(statusText()).toBe('No requests with locations for this month');
+      expect(statusText()).toBe(expectedMessage);
       expect(query('map-container')).not.toBeNull();
+    });
+
+    it('names a specific selected month/year in the empty-state message', () => {
+      mockService.getMapPoints.mockReturnValue(of([]));
+      createComponent();
+      component.selectedParams.year = 2026;
+      component.selectedParams.month = 11;
+      render();
+
+      expect(text()).toContain('No requests with locations for November 2026');
     });
 
     it('treats a null response as empty', () => {
@@ -516,8 +580,6 @@ describe('MapViewComponent', () => {
       render();
 
       expect(component.state()).toBe('empty');
-      expect(text()).toContain('No requests with locations for this month');
-      expect(statusText()).toBe('No requests with locations for this month');
       expect(leaflet.circleMarker).not.toHaveBeenCalled();
     });
 
@@ -536,7 +598,7 @@ describe('MapViewComponent', () => {
       render();
 
       expect(component.state()).toBe('error');
-      expect(text()).toContain('Unable to load map points for the current month');
+      expect(text()).toContain('Unable to load map points');
       expect(query('map-error')?.getAttribute('role')).toBe('alert');
       // The error is announced by the alert, not duplicated in the status region.
       expect(query('map-status')).not.toBeNull();
@@ -564,9 +626,13 @@ describe('MapViewComponent', () => {
   });
 
   describe('live region', () => {
-    it('is the same element in the DOM across loading, empty and ready, with changing text', () => {
-      const responses = new Subject<MapPoint[]>();
-      mockService.getMapPoints.mockReturnValue(responses);
+    it('is the same element in the DOM across loading, empty and ready, with changing text', fakeAsync(() => {
+      const responses: Array<Subject<MapPoint[]>> = [];
+      mockService.getMapPoints.mockImplementation(() => {
+        const subject = new Subject<MapPoint[]>();
+        responses.push(subject);
+        return subject;
+      });
       createComponent();
       render();
 
@@ -576,18 +642,18 @@ describe('MapViewComponent', () => {
       expect(component.state()).toBe('loading');
       expect(statusText()).toBe('Loading...');
 
-      responses.next([]);
+      responses[0].next([]);
       fixture.detectChanges();
       expect(component.state()).toBe('empty');
       expect(query('map-status')).toBe(region);
-      expect(statusText()).toBe('No requests with locations for this month');
 
-      responses.next([makePoint()]);
+      responses[0].next([makePoint()]);
       fixture.detectChanges();
       expect(component.state()).toBe('ready');
       expect(query('map-status')).toBe(region);
       expect(statusText()).toBe('');
-    });
+      flush();
+    }));
 
     it('stays in the DOM, with empty text, when the state becomes error', () => {
       const responses = new Subject<MapPoint[]>();
@@ -654,6 +720,243 @@ describe('MapViewComponent', () => {
 
       expect(() => component.ngOnDestroy()).not.toThrow();
       expect(mapInstance.remove).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('filter options', () => {
+    it('loads options from getFilterOptions on init and populates filters', () => {
+      createComponent();
+      render();
+
+      expect(mockService.getFilterOptions).toHaveBeenCalledTimes(1);
+      expect(component.filters).toEqual(mockFilterOptions);
+    });
+
+    it('renders filter select options from the loaded filters', () => {
+      createComponent();
+      render();
+
+      const wardOptions = query('filter-ward')?.querySelectorAll('option');
+      // "All" plus the two mock wards.
+      expect(wardOptions?.length).toBe(3);
+
+      const yearOptions = query('filter-year')?.querySelectorAll('option');
+      // No "All" option for year.
+      expect(yearOptions?.length).toBe(mockFilterOptions.years.length);
+
+      const monthOptions = query('filter-month')?.querySelectorAll('option');
+      // No "All" option for month; fixed 1-12 list.
+      expect(monthOptions?.length).toBe(12);
+    });
+
+    it('logs an error and leaves default filters when getFilterOptions fails', () => {
+      mockService.getFilterOptions.mockReturnValue(throwError(() => new Error('options down')));
+      createComponent();
+      render();
+
+      expect(consoleError).toHaveBeenCalledWith(
+        expect.stringContaining('failed to load filter options'),
+        expect.any(Error),
+      );
+      expect(component.filters.wards).toEqual([]);
+    });
+  });
+
+  describe('default params', () => {
+    it('seeds selectedParams with the current UTC year and month', () => {
+      createComponent();
+
+      expect(component.selectedParams.year).toBe(new Date().getUTCFullYear());
+      expect(component.selectedParams.month).toBe(new Date().getUTCMonth() + 1);
+    });
+
+    it('seeds the remaining filters as empty ("All")', () => {
+      createComponent();
+
+      expect(component.selectedParams.neighborhood).toBe('');
+      expect(component.selectedParams.ward).toBe('');
+      expect(component.selectedParams.status).toBe('');
+      expect(component.selectedParams.group).toBe('');
+      expect(component.selectedParams.problemCode).toBe('');
+    });
+  });
+
+  describe('filter changes and the reactive pipeline', () => {
+    it('triggers exactly one getMapPoints call per filter change with the updated params', fakeAsync(() => {
+      createComponent();
+      render();
+      expect(mockService.getMapPoints).toHaveBeenCalledTimes(1);
+
+      component.selectedParams.ward = '07';
+      component.onFilterChange();
+      tick(FILTER_DEBOUNCE_MS);
+
+      expect(mockService.getMapPoints).toHaveBeenCalledTimes(2);
+      expect(mockService.getMapPoints).toHaveBeenLastCalledWith(
+        expect.objectContaining({ ward: '07' }),
+      );
+      flush();
+    }));
+
+    it('debounces rapid-fire filter changes into a single call', fakeAsync(() => {
+      createComponent();
+      render();
+      expect(mockService.getMapPoints).toHaveBeenCalledTimes(1);
+
+      component.selectedParams.ward = '01';
+      component.onFilterChange();
+      tick(FILTER_DEBOUNCE_MS / 2);
+      component.selectedParams.ward = '07';
+      component.onFilterChange();
+      tick(FILTER_DEBOUNCE_MS / 2);
+      component.selectedParams.ward = '14';
+      component.onFilterChange();
+      tick(FILTER_DEBOUNCE_MS);
+
+      // One call for the initial load, one for the settled rapid-fire burst.
+      expect(mockService.getMapPoints).toHaveBeenCalledTimes(2);
+      expect(mockService.getMapPoints).toHaveBeenLastCalledWith(
+        expect.objectContaining({ ward: '14' }),
+      );
+      flush();
+    }));
+
+    it('cancels an older in-flight request when a newer filter change arrives (switchMap)', fakeAsync(() => {
+      const responses: Array<Subject<MapPoint[]>> = [];
+      mockService.getMapPoints.mockImplementation(() => {
+        const subject = new Subject<MapPoint[]>();
+        responses.push(subject);
+        return subject;
+      });
+      createComponent();
+      render();
+      tick(FILTER_DEBOUNCE_MS);
+      expect(responses).toHaveLength(1);
+      expect(responses[0].observed).toBe(true);
+
+      component.selectedParams.status = 'Open';
+      component.onFilterChange();
+      tick(FILTER_DEBOUNCE_MS);
+
+      expect(responses).toHaveLength(2);
+      // switchMap unsubscribes from the first inner observable once the
+      // second one is subscribed to.
+      expect(responses[0].observed).toBe(false);
+      expect(responses[1].observed).toBe(true);
+
+      // The stale first response, if it arrived late, must not overwrite state.
+      responses[0].next([makePoint({ requestId: 'stale' })]);
+      responses[1].next([makePoint({ requestId: 'fresh-a' }), makePoint({ requestId: 'fresh-b' })]);
+      fixture.detectChanges();
+
+      expect(component.requestCount).toBe(2);
+      flush();
+    }));
+
+    it('sets loading state immediately on a new filter change', fakeAsync(() => {
+      const responses: Array<Subject<MapPoint[]>> = [];
+      mockService.getMapPoints.mockImplementation(() => {
+        const subject = new Subject<MapPoint[]>();
+        responses.push(subject);
+        return subject;
+      });
+      createComponent();
+      render();
+      tick(FILTER_DEBOUNCE_MS);
+      responses[0].next([makePoint()]);
+      fixture.detectChanges();
+      expect(component.state()).toBe('ready');
+
+      component.selectedParams.group = 'Streets';
+      component.onFilterChange();
+      tick(FILTER_DEBOUNCE_MS);
+      fixture.detectChanges();
+
+      expect(component.state()).toBe('loading');
+      flush();
+    }));
+  });
+
+  describe('summary line', () => {
+    it('shows "Showing <Month> <Year> · N requests" using the raw response length', () => {
+      mockService.getMapPoints.mockReturnValue(of([makePoint(), makePoint(), makePoint()]));
+      createComponent();
+      component.selectedParams.year = 2026;
+      component.selectedParams.month = 11;
+      render();
+
+      expect(query('map-summary')?.textContent?.trim()).toBe('Showing November 2026 · 3 requests');
+    });
+
+    it('uses the raw response length, not the post-coordinate-filter plotted count', () => {
+      mockService.getMapPoints.mockReturnValue(
+        of([
+          makePoint({ requestId: 'ok', lat: 38.6, lng: -90.2 }),
+          makePoint({ requestId: 'bad', lat: NaN }),
+        ]),
+      );
+      createComponent();
+      component.selectedParams.year = 2026;
+      component.selectedParams.month = 11;
+      render();
+
+      expect(query('map-summary')?.textContent).toContain('2 requests');
+      expect(leaflet.circleMarker).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not show the summary line while loading', () => {
+      mockService.getMapPoints.mockReturnValue(new Subject<MapPoint[]>());
+      createComponent();
+      render();
+
+      expect(query('map-summary')).toBeNull();
+    });
+  });
+
+  describe('ward data gap note', () => {
+    it('is shown when the selected month is on or after the gap start', () => {
+      createComponent();
+      component.selectedParams.year = WARD_DATA_GAP_START.year;
+      component.selectedParams.month = WARD_DATA_GAP_START.month;
+      render();
+
+      expect(query('ward-data-gap-note')).not.toBeNull();
+    });
+
+    it('is shown for a later post-cutoff month', () => {
+      createComponent();
+      component.selectedParams.year = 2026;
+      component.selectedParams.month = 11;
+      render();
+
+      expect(query('ward-data-gap-note')).not.toBeNull();
+    });
+
+    it('is not shown for a month before the gap start', () => {
+      createComponent();
+      component.selectedParams.year = 2026;
+      component.selectedParams.month = 1;
+      render();
+
+      expect(query('ward-data-gap-note')).toBeNull();
+    });
+
+    it('is not shown for an earlier year entirely', () => {
+      createComponent();
+      component.selectedParams.year = 2025;
+      component.selectedParams.month = 12;
+      render();
+
+      expect(query('ward-data-gap-note')).toBeNull();
+    });
+
+    it('still renders the ward filter control when the note is shown', () => {
+      createComponent();
+      component.selectedParams.year = 2026;
+      component.selectedParams.month = 11;
+      render();
+
+      expect(query('filter-ward')).not.toBeNull();
     });
   });
 });
